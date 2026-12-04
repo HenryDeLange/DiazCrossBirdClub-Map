@@ -8,6 +8,8 @@
     filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 2px #000);
 }
 
+.leaflet-container.hide-location-labels .text-marker { visibility: hidden; }
+
 .leaflet-marker-icon.text-marker:focus { outline: none; }
 
 .spot-marker {

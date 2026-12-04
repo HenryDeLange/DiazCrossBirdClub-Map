@@ -105,8 +105,8 @@ export function getCurrentTideStatus(predictions: TidePrediction[], extremes: We
     };
 }
 
-export function getWaveChartPoints(extremes: WeightedTideExtreme[], date: Date): WaveChartPoint[] {
-    const levels = extremes.map((extreme) => extreme.level);
+export function getWaveChartPoints(extremes: WeightedTideExtreme[], date: Date, scaleExtremes: WeightedTideExtreme[] = extremes): WaveChartPoint[] {
+    const levels = scaleExtremes.map((extreme) => extreme.level);
     const minimumLevel = Math.min(...levels);
     const maximumLevel = Math.max(...levels);
     const levelPadding = Math.max((maximumLevel - minimumLevel) * 0.16, 0.1);

@@ -328,6 +328,7 @@
     color: var(--tides-muted);
     font-size: 0.78em;
     font-weight: 700;
+    transform: translateY(-1px);
     white-space: nowrap;
 }
 
@@ -399,12 +400,117 @@
     fill: color-mix(in srgb, var(--tides-selected) 76%, transparent);
 }
 
+.tides-wave-chart-carousel-out,
+.tides-wave-chart-carousel-in {
+    transform-box: view-box;
+    animation-duration: 900ms;
+    animation-timing-function: ease-in-out;
+    animation-fill-mode: both;
+}
+
+.tides-wave-chart-carousel-out {
+    animation-name: tides-wave-chart-carousel-out;
+}
+
+.tides-wave-chart-carousel-in {
+    animation-name: tides-wave-chart-carousel-in;
+}
+
+.tides-wave-chart-direct-out,
+.tides-wave-chart-direct-in {
+    animation-duration: 1000ms;
+    animation-timing-function: ease-in-out;
+    animation-fill-mode: both;
+}
+
+.tides-wave-chart-direct-out {
+    animation-name: tides-wave-chart-direct-out;
+}
+
+.tides-wave-chart-direct-in {
+    animation-name: tides-wave-chart-direct-in;
+}
+
+.tides-wave-shape-date-transition {
+    transform-box: view-box;
+    transform-origin: 50% 198px;
+}
+
+.tides-wave-chart-direct-out .tides-wave-shape-date-transition {
+    animation: tides-wave-shape-collapse 1000ms ease-in-out both;
+}
+
+.tides-wave-chart-direct-in .tides-wave-shape-date-transition {
+    animation: tides-wave-shape-rise 1000ms ease-in-out both;
+}
+
+.tides-wave-chart-direct-out .tides-wave-point-group {
+    animation: tides-wave-points-fade-out 1000ms ease-in-out both;
+}
+
+.tides-wave-chart-direct-in .tides-wave-point-group {
+    animation: tides-wave-points-fade-in 1000ms ease-in-out both;
+}
+
+.tides-wave-chart-next {
+    --tides-wave-carousel-out: -96%;
+    --tides-wave-carousel-in: 96%;
+}
+
+.tides-wave-chart-previous {
+    --tides-wave-carousel-out: 96%;
+    --tides-wave-carousel-in: -96%;
+}
+
+@keyframes tides-wave-chart-carousel-out {
+    from { transform: translateX(0); }
+    to { transform: translateX(var(--tides-wave-carousel-out)); }
+}
+
+@keyframes tides-wave-chart-carousel-in {
+    from { transform: translateX(var(--tides-wave-carousel-in)); }
+    to { transform: translateX(0); }
+}
+
+@keyframes tides-wave-chart-direct-out {
+    0%, 38% { opacity: 1; }
+    50% { opacity: 0.5; }
+    62%, 100% { opacity: 0; }
+}
+
+@keyframes tides-wave-chart-direct-in {
+    0%, 38% { opacity: 0; }
+    50% { opacity: 0.5; }
+    62%, 100% { opacity: 1; }
+}
+
+@keyframes tides-wave-shape-collapse {
+    from { transform: scaleY(1); }
+    50%, 100% { transform: scaleY(0); }
+}
+
+@keyframes tides-wave-shape-rise {
+    0%, 50% { transform: scaleY(0); }
+    to { transform: scaleY(1); }
+}
+
+@keyframes tides-wave-points-fade-out {
+    from { opacity: 1; }
+    50%, to { opacity: 0; }
+}
+
+@keyframes tides-wave-points-fade-in {
+    0%, 50% { opacity: 0; }
+    to { opacity: 1; }
+}
+
 .tides-wave-line {
     fill: none;
     stroke: var(--tides-ink);
     stroke-linecap: round;
     stroke-linejoin: round;
-    stroke-width: 4;
+    stroke-width: 3.5;
+    vector-effect: non-scaling-stroke;
 }
 
 .tides-wave-point {
@@ -448,15 +554,15 @@
 }
 
 .tides-current-time-icon {
-    color: var(--tides-muted);
+    color: var(--tides-ink);
     display: block;
     overflow: visible;
 }
 
 .tides-current-time-line {
-    stroke: var(--tides-muted);
-    stroke-opacity: 0.42;
-    stroke-width: 1.5;
+    stroke: var(--tides-ink);
+    stroke-opacity: 1;
+    stroke-width: 3;
 }
 
 .tides-wave-time-guide {
@@ -669,5 +775,18 @@
 @media (max-width: 900px) {
     .tides-results {
         grid-template-columns: 1fr;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tides-wave-chart-carousel-out,
+    .tides-wave-chart-carousel-in,
+    .tides-wave-chart-direct-out,
+    .tides-wave-chart-direct-in,
+    .tides-wave-chart-direct-out .tides-wave-shape-date-transition,
+    .tides-wave-chart-direct-in .tides-wave-shape-date-transition,
+    .tides-wave-chart-direct-out .tides-wave-point-group,
+    .tides-wave-chart-direct-in .tides-wave-point-group {
+        animation-duration: 1ms;
     }
 }

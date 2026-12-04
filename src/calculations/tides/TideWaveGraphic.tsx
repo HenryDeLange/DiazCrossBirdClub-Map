@@ -1,9 +1,27 @@
 import { ChevronLeft, ChevronRight, Clock3, RotateCcw, WavesHorizontal } from 'lucide-react';
-import { memo, useEffect, useMemo, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type AnimationEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { formatCurrentDate } from '../astra/astraUtils';
 import styles from './TidesPage.module.css';
 import type { WeightedTideExtreme } from './tideData';
 import { createSmoothPath, formatDateInput, formatLevel, formatTideTime, getCurrentTimePoint, getDateAtTimeInTimeZone, getMinutesOfDayInTimeZone, getWaveChartPoints, getWaveChartTicks } from './tidesUtils';
+
+type WaveChartFrame = {
+    date: Date;
+    dateKey: string;
+    sourceExtremes: WeightedTideExtreme[];
+    scaleExtremes: WeightedTideExtreme[];
+    chartPoints: ReturnType<typeof getWaveChartPoints>;
+    visibleChartPoints: ReturnType<typeof getWaveChartPoints>;
+    wavePath: string;
+    areaPath: string;
+}
+
+type WaveChartTransition = {
+    dateKey: string;
+    direction: -1 | 0 | 1;
+    outgoing: WaveChartFrame;
+    incoming: WaveChartFrame;
+}
 
 type TideWaveGraphicProps = {
     extremes: WeightedTideExtreme[];
@@ -15,18 +33,65 @@ type TideWaveGraphicProps = {
     onResetTime: () => void;
 }
 
+function createWaveChartFrame(extremes: WeightedTideExtreme[], date: Date, sourceExtremes = extremes, scaleExtremes = extremes): WaveChartFrame {
+    const chartPoints = getWaveChartPoints(extremes, date, scaleExtremes);
+    const wavePath = createSmoothPath(chartPoints);
+
+    return {
+        date,
+        dateKey: formatDateInput(date),
+        sourceExtremes,
+        scaleExtremes,
+        chartPoints,
+        visibleChartPoints: chartPoints.filter(({ x }) => x >= 20 && x <= 980),
+        wavePath,
+        areaPath: `${wavePath} L ${chartPoints.at(-1)?.x ?? 0} 198 L ${chartPoints[0]?.x ?? 0} 198 Z`
+    };
+}
+
 export const TideWaveGraphic = memo(function TideWaveGraphic({ extremes, date, now, nowAdjusted, onDateChange, onTimeChange, onResetTime }: Readonly<TideWaveGraphicProps>) {
-    const chartPoints = useMemo(() => getWaveChartPoints(extremes, date), [date, extremes]);
-    const visibleChartPoints = useMemo(() => chartPoints.filter(({ x }) => x >= 20 && x <= 980), [chartPoints]);
-    const wavePath = useMemo(() => createSmoothPath(chartPoints), [chartPoints]);
-    const areaPath = useMemo(() => `${wavePath} L ${chartPoints.at(-1)?.x ?? 0} 198 L ${chartPoints[0]?.x ?? 0} 198 Z`, [chartPoints, wavePath]);
+    const chartFrame = useMemo(() => createWaveChartFrame(extremes, date), [date, extremes]);
+    const chartKey = chartFrame.dateKey;
+    const [displayFrame, setDisplayFrame] = useState(chartFrame);
+    const [chartTransition, setChartTransition] = useState<WaveChartTransition | null>(null);
+    const previousFrame = useRef(chartFrame);
+    const activeFrame = displayFrame.dateKey === chartKey ? displayFrame : chartFrame;
+    const activeTransition = chartTransition?.dateKey === chartKey ? chartTransition : null;
     const timeZone = extremes[0]?.timeZone ?? 'UTC';
     const chartTicks = useMemo(() => getWaveChartTicks(date, timeZone), [date, timeZone]);
-    const currentTimePoint = getCurrentTimePoint(chartPoints, timeZone, now);
+    const currentTimePoint = getCurrentTimePoint(activeFrame.chartPoints, timeZone, now);
     const currentTimeLabel = `Selected time ${formatTideTime(now, timeZone)}`;
     const minutesOfDay = getMinutesOfDayInTimeZone(now, timeZone);
     const pendingMinutes = useRef<number | null>(null);
     const pendingFrame = useRef<number | null>(null);
+
+    useLayoutEffect(() => {
+        const previous = previousFrame.current;
+        if (previous.dateKey === chartKey) {
+            if (previous !== chartFrame) {
+                previousFrame.current = chartFrame;
+                setDisplayFrame(chartFrame);
+                setChartTransition(null);
+            }
+            return;
+        }
+
+        const dayDifference = (Date.parse(chartKey) - Date.parse(previous.dateKey)) / 86_400_000;
+        const direction = dayDifference === 1 ? 1 : dayDifference === -1 ? -1 : 0;
+        if (direction === 0) {
+            const outgoing = previous;
+            previousFrame.current = chartFrame;
+            setDisplayFrame(chartFrame);
+            setChartTransition({ dateKey: chartKey, direction, outgoing, incoming: chartFrame });
+            return;
+        }
+
+        const outgoing = previous;
+        const incoming = createWaveChartFrame(chartFrame.sourceExtremes, chartFrame.date, chartFrame.sourceExtremes, previous.scaleExtremes);
+        previousFrame.current = incoming;
+        setDisplayFrame(incoming);
+        setChartTransition({ dateKey: chartKey, direction, outgoing, incoming });
+    }, [chartFrame, chartKey]);
 
     useEffect(() => () => {
         if (pendingFrame.current !== null) {
@@ -127,18 +192,62 @@ export const TideWaveGraphic = memo(function TideWaveGraphic({ extremes, date, n
         }
     };
 
-    const shiftDate = (amount: number) => {
+    const shiftDate = (amount: -1 | 1) => {
         const nextDate = new Date(date);
         nextDate.setDate(nextDate.getDate() + amount);
         onDateChange(formatDateInput(nextDate));
     };
+
+    const renderChartFrame = (frame: WaveChartFrame, className?: string, isIncoming = false, isDirectDateChange = false) => (
+        <g
+            key={frame.dateKey}
+            className={className}
+            onAnimationEnd={isIncoming ? handleChartAnimationEnd : undefined}
+        >
+            <g clipPath='url(#tides-wave-plot-clip)'>
+                <g className={isDirectDateChange ? styles.tidesWaveShapeDateTransition : undefined}>
+                    <path className={styles.tidesWaveArea} d={frame.areaPath} />
+                    <path className={styles.tidesWaveLine} d={frame.wavePath} />
+                </g>
+            </g>
+            {frame.visibleChartPoints.map(({ x, y, extreme }, index) => (
+                <g key={`${extreme.time.toISOString()}-${index}`} className={`${styles.tidesWavePointGroup} ${extreme.high ? styles.tidesWavePointGroupHigh : styles.tidesWavePointGroupLow}`}>
+                    <line className={styles.tidesWaveTimeGuide} x1={x} y1={y + 8} x2={x} y2='228' />
+                    <circle className={styles.tidesWavePoint} cx={x} cy={y} r='8' />
+                    <text className={styles.tidesWaveValue} x={x} y={y - 20} textAnchor='middle'>{formatLevel(extreme.level)} m</text>
+                    <text className={styles.tidesWaveTime} x={x} y='246' textAnchor='middle'>{formatTideTime(extreme.time, extreme.timeZone)}</text>
+                </g>
+            ))}
+        </g>
+    );
+
+    function handleChartAnimationEnd(event: AnimationEvent<SVGGElement>) {
+        if (event.target === event.currentTarget) {
+            setChartTransition((current) => current?.dateKey === chartKey ? null : current);
+        }
+    }
+
+    const transitionClass = activeTransition?.direction === 1
+        ? styles.tidesWaveChartNext
+        : styles.tidesWaveChartPrevious;
+    const chartLayers = activeTransition
+        ? activeTransition.direction === 0
+            ? [
+                renderChartFrame(activeTransition.outgoing, styles.tidesWaveChartDirectOut, false, true),
+                renderChartFrame(activeTransition.incoming, styles.tidesWaveChartDirectIn, true, true)
+            ]
+            : [
+                renderChartFrame(activeTransition.outgoing, `${styles.tidesWaveChartCarouselOut} ${transitionClass}`),
+                renderChartFrame(activeTransition.incoming, `${styles.tidesWaveChartCarouselIn} ${transitionClass}`, true)
+            ]
+        : [renderChartFrame(activeFrame)];
 
     return (
         <section className={styles.tidesWavePanel} aria-labelledby='tides-wave-title'>
             <header className={styles.tidesWaveHeader}>
                 <h2 id='tides-wave-title'>
                     <WavesHorizontal aria-hidden='true' />
-                    <span>Estimated Tides</span>
+                    <span>Tide Estimates</span>
                     {nowAdjusted && <button type='button' className={styles.tidesResetTime} onClick={onResetTime} aria-label='Reset to current time' title='Reset to current time'><RotateCcw aria-hidden='true' /></button>}
                     <span className={styles.tidesWaveNavigation}>
                         <button type='button' className={styles.tidesDayButton} onClick={() => shiftDate(-1)} aria-label='Previous day' title='Previous day'><ChevronLeft aria-hidden='true' /></button>
@@ -153,20 +262,16 @@ export const TideWaveGraphic = memo(function TideWaveGraphic({ extremes, date, n
                         <clipPath id='tides-wave-plot-clip'>
                             <rect x='20' y='0' width='960' height='230' />
                         </clipPath>
+                        <clipPath id='tides-wave-transition-clip'>
+                            <rect x='20' y='0' width='960' height='265' />
+                        </clipPath>
                     </defs>
+                    {activeTransition && activeTransition.direction !== 0
+                        ? <g clipPath='url(#tides-wave-transition-clip)'>{chartLayers}</g>
+                        : chartLayers}
                     <g clipPath='url(#tides-wave-plot-clip)'>
-                        <path className={styles.tidesWaveArea} d={areaPath} />
-                        <path className={styles.tidesWaveLine} d={wavePath} />
                         {currentTimePoint && <line className={styles.tidesCurrentTimeLine} x1={currentTimePoint.x} y1='8' x2={currentTimePoint.x} y2='220' />}
                     </g>
-                    {visibleChartPoints.map(({ x, y, extreme }, index) => (
-                        <g key={`${extreme.time.toISOString()}-${index}`} className={`${styles.tidesWavePointGroup} ${extreme.high ? styles.tidesWavePointGroupHigh : styles.tidesWavePointGroupLow}`}>
-                            <line className={styles.tidesWaveTimeGuide} x1={x} y1={y + 8} x2={x} y2='228' />
-                            <circle className={styles.tidesWavePoint} cx={x} cy={y} r='8' />
-                            <text className={styles.tidesWaveValue} x={x} y={y - 20} textAnchor='middle'>{formatLevel(extreme.level)} m</text>
-                            <text className={styles.tidesWaveTime} x={x} y='246' textAnchor='middle'>{formatTideTime(extreme.time, extreme.timeZone)}</text>
-                        </g>
-                    ))}
                     {currentTimePoint && <g
                         className={styles.tidesCurrentTimeMarker}
                         role='slider'
@@ -185,7 +290,7 @@ export const TideWaveGraphic = memo(function TideWaveGraphic({ extremes, date, n
                         <title>{currentTimeLabel}. Drag or use the arrow keys to change time.</title>
                         <line className={styles.tidesCurrentTimeHitArea} x1={currentTimePoint.x} y1='8' x2={currentTimePoint.x} y2='220' />
                         <circle className={styles.tidesCurrentTimeCircle} cx={currentTimePoint.x} cy='-8' r='16' />
-                        <Clock3 className={styles.tidesCurrentTimeIcon} x={currentTimePoint.x - 11} y={-19} width='22' height='22' aria-hidden='true' />
+                        <Clock3 className={styles.tidesCurrentTimeIcon} x={currentTimePoint.x - 14} y={-22} width='28' height='28' aria-hidden='true' />
                     </g>}
                     {chartTicks.map((tick) => (
                         <g key={tick.label} className={styles.tidesWaveTick}>

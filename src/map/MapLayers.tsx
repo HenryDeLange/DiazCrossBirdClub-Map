@@ -19,20 +19,25 @@ type MapLayersProps = {
 const subdomains = ['mt0', 'mt1', 'mt2', 'mt3'];
 const maxZoom = 20;
 const spotLabelMinZoom = 15;
+const locationLabelMinZoom = 13;
 
 export const MapLayers = memo(function MapLayers({ isDarkMode, layerState, onLayerStateChange, onTextMarkerClick }: Readonly<MapLayersProps>) {
     const map = useMap();
     const [showSpotLabels, setShowSpotLabels] = useState(() => map.getZoom() >= spotLabelMinZoom);
 
     useEffect(() => {
-        const updateSpotLabelVisibility = () => {
-            const shouldShowLabels = map.getZoom() >= spotLabelMinZoom;
-            setShowSpotLabels((current) => current === shouldShowLabels ? current : shouldShowLabels);
+        const updateLabelVisibility = () => {
+            const zoom = map.getZoom();
+            const shouldShowSpotLabels = zoom >= spotLabelMinZoom;
+            map.getContainer().classList.toggle('hide-location-labels', zoom < locationLabelMinZoom);
+            setShowSpotLabels((current) => current === shouldShowSpotLabels ? current : shouldShowSpotLabels);
         };
 
-        map.on('zoomend', updateSpotLabelVisibility);
+        updateLabelVisibility();
+        map.on('zoomend', updateLabelVisibility);
         return () => {
-            map.off('zoomend', updateSpotLabelVisibility);
+            map.off('zoomend', updateLabelVisibility);
+            map.getContainer().classList.remove('hide-location-labels');
         };
     }, [map]);
 
