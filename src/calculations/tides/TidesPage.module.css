@@ -328,7 +328,7 @@
     color: var(--tides-muted);
     font-size: 0.78em;
     font-weight: 700;
-    transform: translateY(-1px);
+    transform: translateY(1px);
     white-space: nowrap;
 }
 
@@ -394,6 +394,8 @@
     height: auto;
     overflow: visible;
     cursor: crosshair;
+    -webkit-user-select: none;
+    user-select: none;
 }
 
 .tides-wave-area {
@@ -506,10 +508,10 @@
 
 .tides-wave-line {
     fill: none;
-    stroke: var(--tides-ink);
+    stroke: var(--tides-muted);
     stroke-linecap: round;
     stroke-linejoin: round;
-    stroke-width: 3.5;
+    stroke-width: 3;
     vector-effect: non-scaling-stroke;
 }
 

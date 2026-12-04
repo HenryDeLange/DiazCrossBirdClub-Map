@@ -20,7 +20,7 @@
 .coordinateControls label { color: var(--date-location-muted, #626262); font-size: 0.72rem; font-weight: 800; }
 .coordinateInputWrap { position: relative; display: block; width: 5rem; min-width: 0; }
 .hemisphereIndicator { position: absolute; top: 50%; left: 0.4rem; z-index: 1; color: var(--date-location-muted, #626262); font-size: 0.72rem; font-weight: 800; line-height: 1; pointer-events: none; transform: translateY(-50%); }
-.coordinateInput { width: 100%; padding: 0.15rem 0.35rem 0.15rem 1.15rem; font-weight: 400; }
+.coordinateInput { width: 100%; padding: 0.15rem 0.35rem 0.15rem 1.15rem; font-weight: 400; line-height: 1; }
 .coordinateInput:read-only { border-color: transparent; background: transparent; box-shadow: none; cursor: default; }
 
 .ghostButton { display: inline-grid; place-items: center; flex-shrink: 0; width: 2rem; height: 2rem; font-weight: 400; padding: 0; border: 1px solid transparent; border-radius: 0.35rem; background: transparent; color: var(--date-location-muted, #626262); cursor: pointer; font: inherit; transition: background-color 150ms ease, color 150ms ease; transform: translateZ(0); will-change: transform; }
