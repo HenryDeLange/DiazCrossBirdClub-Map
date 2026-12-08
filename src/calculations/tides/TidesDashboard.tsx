@@ -12,7 +12,7 @@ type TidesDashboardProps = {
     now: Date;
     nowAdjusted: boolean;
     onDateChange: (value: string) => void;
-    onTimeChange: (value: Date) => void;
+    onTimeChange: (value: Date, timeZone?: string) => void;
     onResetTime: () => void;
     predictions: TidePrediction[];
     weightedExtremes: WeightedTideExtreme[];

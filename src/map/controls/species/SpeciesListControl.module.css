@@ -10,7 +10,7 @@
     padding-bottom: 1rem;
 }
 
-.toolbar { margin: 0 1rem 0.75rem; }
+.toolbar { margin: 0 0 0.75rem; }
 .sourceSearchRow { display: flex; align-items: center; min-width: 0; gap: 0.75rem; }
 .searchField { flex: 1 1 auto; min-width: 0; }
 .searchField > div { width: 100%; margin: 0; }
@@ -152,7 +152,7 @@
 .showMapLayerButton:focus-visible { outline: 2px solid var(--action-color); outline-offset: 2px; }
 
 @media (max-width: 820px) {
-    .toolbar { margin: 0 0.85rem 0.6rem; }
+    .toolbar { margin-bottom: 0.6rem; }
     .sourceSearchRow { gap: 0.5rem; }
     .headerActions { gap: 0.35rem; }
     .desktopTitle { display: none; }

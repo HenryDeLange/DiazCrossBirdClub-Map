@@ -9,6 +9,7 @@ const CHART_TOP = 48;
 const MINUTES_PER_DAY = 24 * 60;
 const tideTimeFormatters = new Map<string, Intl.DateTimeFormat>();
 const tideClipboardTimeFormatters = new Map<string, Intl.DateTimeFormat>();
+const dateInputFormatters = new Map<string, Intl.DateTimeFormat>();
 const minutesOfDayFormatters = new Map<string, Intl.DateTimeFormat>();
 const zonedDateTimeFormatters = new Map<string, Intl.DateTimeFormat>();
 
@@ -22,7 +23,23 @@ function getCachedTimeZoneFormatter(cache: Map<string, Intl.DateTimeFormat>, tim
     return formatter;
 }
 
-export function formatDateInput(date: Date): string {
+export function formatDateInput(date: Date, timeZone?: string): string {
+    if (timeZone) {
+        const parts = getCachedTimeZoneFormatter(dateInputFormatters, timeZone, 'en-US', {
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+        }).formatToParts(date);
+        const year = parts.find((part) => part.type === 'year')?.value;
+        const month = parts.find((part) => part.type === 'month')?.value;
+        const day = parts.find((part) => part.type === 'day')?.value;
+        if (!year || !month || !day) {
+            throw new Error(`Could not format tide date in time zone ${timeZone}`);
+        }
+
+        return `${year}-${month}-${day}`;
+    }
+
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
@@ -89,6 +106,7 @@ export function getCurrentTideStatus(predictions: TidePrediction[], extremes: We
 
     const minutesOfDay = getMinutesOfDayInTimeZone(now, timeZone);
     const statusTime = getDateAtTimeInTimeZone(selectedDate, timeZone, Math.floor(minutesOfDay / 60), minutesOfDay % 60);
+    statusTime.setSeconds(now.getSeconds(), now.getMilliseconds());
     const currentLevel = getWeightedTideLevel(predictions, statusTime);
     const futureExtremes = extremes.filter((extreme) => extreme.time.getTime() > statusTime.getTime());
     const nextExtreme = futureExtremes[0];

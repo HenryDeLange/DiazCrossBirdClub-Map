@@ -247,6 +247,8 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
                 )}
                 height={drawerHeight}
                 onHeightChange={onDrawerHeightChange}
+                openingDelay={200}
+                showMapBoundsCue
             >
                 <div className={styles.toolbar}>
                     <div className={styles.sourceSearchRow}>

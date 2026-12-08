@@ -14,7 +14,7 @@ type TidesResultsProps = {
     nowAdjusted: boolean;
     onResetTime: () => void;
     onDateChange: (value: string) => void;
-    onTimeChange: (value: Date) => void;
+    onTimeChange: (value: Date, timeZone?: string) => void;
     coordinates: Coordinates;
     predictions: TidePrediction[];
     weightedExtremes: WeightedTideExtreme[];
@@ -25,8 +25,8 @@ export const TidesResults = memo(function TidesResults({ currentTide, now, nowAd
     return (
         <div className={styles.tidesResults}>
             <div className={styles.tidesWaveColumn}>
-                {weightedExtremes.length > 0 && <TideWaveGraphic extremes={weightedExtremes} date={selectedDate} now={now} nowAdjusted={nowAdjusted} onDateChange={onDateChange} onTimeChange={onTimeChange} onResetTime={onResetTime} />}
-                {currentTide && <TideCurrentPanel currentTide={currentTide} now={now} nowAdjusted={nowAdjusted} />}
+                {weightedExtremes.length > 0 && <TideWaveGraphic extremes={weightedExtremes} date={selectedDate} now={now} onDateChange={onDateChange} onTimeChange={onTimeChange} />}
+                {currentTide && <TideCurrentPanel currentTide={currentTide} now={now} nowAdjusted={nowAdjusted} onResetTime={onResetTime} onTimeChange={onTimeChange} />}
                 <TideMoonPanel date={selectedDate} coordinates={coordinates} />
                 <p className={styles.tidesDisclaimer}>Tide estimates are for planning birdwatching activities, not navigation.</p>
             </div>

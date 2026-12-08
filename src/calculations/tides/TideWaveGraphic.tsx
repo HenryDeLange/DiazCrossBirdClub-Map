@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Clock3, RotateCcw, WavesHorizontal } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock3, WavesHorizontal } from 'lucide-react';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type AnimationEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { formatCurrentDate } from '../astra/astraUtils';
 import styles from './TidesPage.module.css';
@@ -27,10 +27,8 @@ type TideWaveGraphicProps = {
     extremes: WeightedTideExtreme[];
     date: Date;
     now: Date;
-    nowAdjusted: boolean;
     onDateChange: (value: string) => void;
     onTimeChange: (value: Date) => void;
-    onResetTime: () => void;
 }
 
 function createWaveChartFrame(extremes: WeightedTideExtreme[], date: Date, sourceExtremes = extremes, scaleExtremes = extremes): WaveChartFrame {
@@ -49,7 +47,7 @@ function createWaveChartFrame(extremes: WeightedTideExtreme[], date: Date, sourc
     };
 }
 
-export const TideWaveGraphic = memo(function TideWaveGraphic({ extremes, date, now, nowAdjusted, onDateChange, onTimeChange, onResetTime }: Readonly<TideWaveGraphicProps>) {
+export const TideWaveGraphic = memo(function TideWaveGraphic({ extremes, date, now, onDateChange, onTimeChange }: Readonly<TideWaveGraphicProps>) {
     const chartFrame = useMemo(() => createWaveChartFrame(extremes, date), [date, extremes]);
     const chartKey = chartFrame.dateKey;
     const [displayFrame, setDisplayFrame] = useState(chartFrame);
@@ -119,9 +117,13 @@ export const TideWaveGraphic = memo(function TideWaveGraphic({ extremes, date, n
         return Math.max(0, Math.min(1439, Math.round(((chartX - 20) / 960) * 1440)));
     };
 
-    const getMinutesFromPointer = (event: PointerEvent<SVGGElement>) => getMinutesFromClientX(event.clientX, event.currentTarget.ownerSVGElement);
+    const getMinutesFromPointer = (event: PointerEvent<SVGSVGElement>) => getMinutesFromClientX(event.clientX, event.currentTarget);
 
-    const handlePointerDown = (event: PointerEvent<SVGGElement>) => {
+    const handlePointerDown = (event: PointerEvent<SVGSVGElement>) => {
+        if (!event.isPrimary || event.button !== 0) {
+            return;
+        }
+
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
         const nextMinutes = getMinutesFromPointer(event);
@@ -130,7 +132,7 @@ export const TideWaveGraphic = memo(function TideWaveGraphic({ extremes, date, n
         }
     };
 
-    const handlePointerMove = (event: PointerEvent<SVGGElement>) => {
+    const handlePointerMove = (event: PointerEvent<SVGSVGElement>) => {
         if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
             return;
         }
@@ -153,7 +155,7 @@ export const TideWaveGraphic = memo(function TideWaveGraphic({ extremes, date, n
         }
     };
 
-    const handlePointerUp = (event: PointerEvent<SVGGElement>) => {
+    const handlePointerUp = (event: PointerEvent<SVGSVGElement>) => {
         if (pendingFrame.current !== null) {
             cancelAnimationFrame(pendingFrame.current);
             pendingFrame.current = null;
@@ -248,16 +250,26 @@ export const TideWaveGraphic = memo(function TideWaveGraphic({ extremes, date, n
                 <h2 id='tides-wave-title'>
                     <WavesHorizontal aria-hidden='true' />
                     <span>Tide Estimates</span>
-                    {nowAdjusted && <button type='button' className={styles.tidesResetTime} onClick={onResetTime} aria-label='Reset to current time' title='Reset to current time'><RotateCcw aria-hidden='true' /></button>}
                     <span className={styles.tidesWaveNavigation}>
                         <button type='button' className={styles.tidesDayButton} onClick={() => shiftDate(-1)} aria-label='Previous day' title='Previous day'><ChevronLeft aria-hidden='true' /></button>
-                        <time className={styles.tidesDayDate} dateTime={formatDateInput(date)}>{formatCurrentDate(date)}</time>
+                        <button type='button' className={styles.tidesDayDateButton} onClick={() => onDateChange(formatDateInput(new Date()))} aria-label='Go to today' title='Go to today'>
+                            <time className={styles.tidesDayDate} dateTime={formatDateInput(date)}>{formatCurrentDate(date)}</time>
+                        </button>
                         <button type='button' className={styles.tidesDayButton} onClick={() => shiftDate(1)} aria-label='Next day' title='Next day'><ChevronRight aria-hidden='true' /></button>
                     </span>
                 </h2>
             </header>
             <div className={styles.tidesWaveGraphic}>
-                <svg viewBox='0 -26 1000 312' role='img' aria-label='Estimated tide heights across 24 hours. Click or tap the graph to select a time. 12-hour axis markers' onClick={handleChartClick}>
+                <svg
+                    viewBox='0 -26 1000 312'
+                    role='img'
+                    aria-label='Estimated tide heights across 24 hours. Click, tap, or drag the graph to select a time. 12-hour axis markers'
+                    onClick={handleChartClick}
+                    onPointerDown={handlePointerDown}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={handlePointerUp}
+                    onPointerCancel={handlePointerUp}
+                >
                     <defs>
                         <clipPath id='tides-wave-plot-clip'>
                             <rect x='20' y='0' width='960' height='230' />
@@ -281,10 +293,6 @@ export const TideWaveGraphic = memo(function TideWaveGraphic({ extremes, date, n
                         aria-valuemax={1439}
                         aria-valuenow={minutesOfDay}
                         aria-valuetext={formatTideTime(now, timeZone)}
-                        onPointerDown={handlePointerDown}
-                        onPointerMove={handlePointerMove}
-                        onPointerUp={handlePointerUp}
-                        onPointerCancel={handlePointerUp}
                         onKeyDown={handleKeyDown}
                     >
                         <title>{currentTimeLabel}. Drag or use the arrow keys to change time.</title>

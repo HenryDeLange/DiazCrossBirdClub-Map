@@ -46,7 +46,7 @@ export type TidesPageState = {
     allPredictionsFailed: boolean;
     onDateChange: (value: string) => void;
     onCoordinatesChange: (value: Coordinates) => void;
-    onTimeChange: (value: Date) => void;
+    onTimeChange: (value: Date, timeZone?: string) => void;
     onResetTime: () => void;
     onShare: () => void;
 }

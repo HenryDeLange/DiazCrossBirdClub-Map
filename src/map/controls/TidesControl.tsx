@@ -1,6 +1,5 @@
 import { ExternalLink, WavesHorizontal } from 'lucide-react';
 import { lazy, Suspense, useCallback, useRef, useState } from 'react';
-import { useMap } from 'react-leaflet';
 import { getTidesPathname } from '../../appRouting';
 import { CopyToClipboardButton } from '../../calculations/components/CopyToClipboardButton';
 import type { Coordinates } from '../../calculations/components/dateLocationUtils';
@@ -8,6 +7,7 @@ import { MapControlButton } from '../components/MapControlButton';
 import { MapDrawer } from '../components/MapDrawer';
 import drawerStyles from '../components/MapDrawer.module.css';
 import styles from './TidesControl.module.css';
+import { useMapCenter } from '../useMapCenter';
 
 const TidesPage = lazy(() => import('../../calculations/tides/TidesPage'));
 
@@ -34,7 +34,7 @@ export function TidesControl({ drawerHeight, onDrawerHeightChange, isOpen, onTog
             setHasCopyText(isAvailable);
         }
     }, []);
-    const mapCenter = useMap().getCenter();
+    const mapCenter = useMapCenter();
     const initialCoordinates = coordinates ?? { latitude: mapCenter.lat, longitude: mapCenter.lng };
     const isLocationView = coordinates !== null;
 
@@ -53,15 +53,18 @@ export function TidesControl({ drawerHeight, onDrawerHeightChange, isOpen, onTog
                 onBack={onBack}
                 backLabel={locationName}
                 title='TIDES'
+                topbarAction={!isLocationView && (
+                    <a href={getTidesPathname()} target='_blank' rel='noreferrer' aria-label='Open tide guide in a new tab' title='Open tide guide in a new tab'><ExternalLink size={18} /></a>
+                )}
                 headerAction={!isLocationView && (
                     <div className={styles.headerActions}>
                         <CopyToClipboardButton text={null} textRef={copyTextRef} enabled={hasCopyText} className={`drawer-header-action ${styles.headerAction}`} copyLabel='Copy current, next, and following tide details' copiedLabel='Tide details copied' failedLabel='Could not copy tide details' />
-                        <a className={`drawer-header-action ${styles.headerAction}`} href={getTidesPathname()} target='_blank' rel='noreferrer' aria-label='Open tide guide in a new tab' title='Open tide guide in a new tab'><ExternalLink size={18} /></a>
                     </div>
                 )}
                 height={drawerHeight}
                 onHeightChange={onDrawerHeightChange}
                 maxHeight='calc(100dvh - 1rem)'
+                showMapCenterMarker={!isLocationView}
             >
                 <Suspense fallback={<div className={drawerStyles.empty} role='status'>Loading tide guide...</div>}>
                     <TidesPage key={`${initialCoordinates.latitude}:${initialCoordinates.longitude}`} embedded initialCoordinates={initialCoordinates} onCopyTextChange={handleCopyTextChange} />

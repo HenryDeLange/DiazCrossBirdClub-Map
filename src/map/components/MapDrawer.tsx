@@ -1,5 +1,5 @@
-import { ArrowLeft, X } from 'lucide-react';
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { ArrowLeft, LocateFixed, X } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import styles from './MapDrawer.module.css';
 
 type MapDrawerProps = {
@@ -9,11 +9,15 @@ type MapDrawerProps = {
     backLabel?: string;
     label?: string;
     title: ReactNode;
+    topbarAction?: ReactNode;
     headerAction?: ReactNode;
     height: number;
     onHeightChange?: (height: number) => void;
     maxHeight?: string;
     minHeight?: number;
+    openingDelay?: number;
+    showMapCenterMarker?: boolean;
+    showMapBoundsCue?: boolean;
     children: ReactNode;
 }
 
@@ -26,11 +30,15 @@ export function MapDrawer({
     backLabel,
     label,
     title,
+    topbarAction,
     headerAction,
     height,
     onHeightChange,
     maxHeight = 'calc(100dvh - 1rem)',
     minHeight = 180,
+    openingDelay = 0,
+    showMapCenterMarker = false,
+    showMapBoundsCue = false,
     children
 }: Readonly<MapDrawerProps>) {
     const [isRendered, setIsRendered] = useState(isOpen);
@@ -53,14 +61,28 @@ export function MapDrawer({
 
         if (isOpen) {
             let visibleFrameId: number | undefined;
+            let visibleTimeoutId: number | undefined;
             const renderTimeoutId = window.setTimeout(() => {
                 setIsRendered(true);
-                visibleFrameId = requestAnimationFrame(() => setIsVisible(true));
+
+                const showDrawer = () => {
+                    visibleFrameId = requestAnimationFrame(() => setIsVisible(true));
+                };
+
+                if (openingDelay > 0) {
+                    visibleTimeoutId = window.setTimeout(showDrawer, openingDelay);
+                }
+                else {
+                    showDrawer();
+                }
             }, 0);
 
             return () => {
                 cancelAnimationFrame(resetSettledFrameId);
                 window.clearTimeout(renderTimeoutId);
+                if (visibleTimeoutId !== undefined) {
+                    window.clearTimeout(visibleTimeoutId);
+                }
                 if (visibleFrameId !== undefined) {
                     cancelAnimationFrame(visibleFrameId);
                 }
@@ -75,7 +97,7 @@ export function MapDrawer({
             cancelAnimationFrame(closeFrameId);
             window.clearTimeout(timeoutId);
         };
-    }, [isOpen]);
+    }, [isOpen, openingDelay]);
 
     useEffect(() => {
         if (!isOpen && !isRendered) {
@@ -86,7 +108,7 @@ export function MapDrawer({
         return () => cancelAnimationFrame(frameId);
     }, [height, isOpen, isRendered, minHeight]);
 
-    const handlePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
+    const handlePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
         dragRef.current = {
@@ -96,7 +118,7 @@ export function MapDrawer({
         };
     };
 
-    const handlePointerMove = (event: PointerEvent<HTMLButtonElement>) => {
+    const handlePointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
         const drag = dragRef.current;
         if (!drag || drag.pointerId !== event.pointerId) {
             return;
@@ -106,6 +128,8 @@ export function MapDrawer({
         if (nextHeight < minHeight) {
             dragRef.current = null;
             event.currentTarget.releasePointerCapture(event.pointerId);
+            setPanelHeight(drag.startHeight);
+            onHeightChange?.(drag.startHeight);
             onClose();
             return;
         }
@@ -115,7 +139,7 @@ export function MapDrawer({
         onHeightChange?.(clampedHeight);
     };
 
-    const stopDragging = (event: PointerEvent<HTMLButtonElement>) => {
+    const stopDragging = (event: ReactPointerEvent<HTMLButtonElement>) => {
         if (dragRef.current?.pointerId === event.pointerId) {
             dragRef.current = null;
         }
@@ -135,10 +159,27 @@ export function MapDrawer({
         return null;
     }
 
+    const isBackdropVisible = isOpen || isVisible;
+    const panelStyle: CSSProperties & { '--drawer-open-duration': string } = {
+        height: panelHeight,
+        maxHeight,
+        '--drawer-open-duration': `${getDrawerOpenDuration(panelHeight)}ms`
+    };
+
     return (
-        <div className={`${styles.backdrop} ${isVisible ? styles.backdropOpen : styles.backdropClosing}`} onClick={onClose} onDoubleClick={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()} onTouchStart={(event) => event.stopPropagation()} onWheel={(event) => event.stopPropagation()}>
+        <div className={`${styles.backdrop} ${isBackdropVisible ? styles.backdropOpen : styles.backdropClosing}`} onClick={onClose} onDoubleClick={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()} onTouchStart={(event) => event.stopPropagation()} onWheel={(event) => event.stopPropagation()}>
+            {showMapBoundsCue && isRendered && (
+                <div className={`${styles.mapBoundsCue} ${isBackdropVisible ? styles.mapBoundsCueVisible : ''}`} aria-hidden='true' />
+            )}
+            {showMapCenterMarker && isOpen && (
+                <div className={styles.mapCenterIndicator} aria-hidden='true' onClick={(event) => event.stopPropagation()}>
+                    <div className={styles.mapCenterMarker}>
+                        <LocateFixed />
+                    </div>
+                </div>
+            )}
             <div
-            className={`${styles.panel} ${isVisible ? styles.open : styles.closing} ${isSettled ? styles.settled : ''}`}
+                className={`${styles.panel} ${showMapBoundsCue ? styles.boundsCuePanel : ''} ${isVisible ? styles.open : styles.closing} ${isSettled ? styles.settled : ''}`}
                 onTransitionEnd={handlePanelTransitionEnd}
                 onClick={(event) => event.stopPropagation()}
                 onDoubleClick={(event) => event.stopPropagation()}
@@ -147,15 +188,17 @@ export function MapDrawer({
                 onPointerMove={(event) => event.stopPropagation()}
                 onTouchStart={(event) => event.stopPropagation()}
                 onWheel={(event) => event.stopPropagation()}
-                style={{ height: panelHeight, maxHeight }}
+                style={panelStyle}
             >
                 <div className={styles.topbar}>
                     <div className={styles.topbarContext}>
-                        {onBack ? (
+                        {topbarAction}
+                        {!topbarAction && !onBack && <span className={styles.topbarSpacer} aria-hidden='true' />}
+                        {onBack && (
                             <button type='button' className={styles.topbarButton} onClick={onBack} aria-label='Back to previous drawer' title='Back to previous drawer'>
                                 <ArrowLeft className={styles.topbarIcon} />
                             </button>
-                        ) : <span className={styles.topbarSpacer} aria-hidden='true' />}
+                        )}
                         {onBack && backLabel && <span className={styles.topbarContextLabel} title={backLabel}>{backLabel}</span>}
                     </div>
                     <button
@@ -192,6 +235,10 @@ export function MapDrawer({
 function clampHeight(value: number, minHeight: number): number {
     const viewportMaxHeight = typeof window === 'undefined' ? value : Math.max(minHeight, getViewportHeight() - 8);
     return Math.min(Math.max(value, minHeight), viewportMaxHeight);
+}
+
+function getDrawerOpenDuration(height: number): number {
+    return Math.min(590, Math.max(430, Math.round(390 + height * 0.25)));
 }
 
 function getViewportHeight(): number {

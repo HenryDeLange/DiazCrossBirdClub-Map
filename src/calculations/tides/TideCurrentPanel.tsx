@@ -1,4 +1,4 @@
-import { Clock3, WavesArrowDown, WavesArrowUp } from 'lucide-react';
+import { Clock3, RotateCcw, WavesArrowDown, WavesArrowUp } from 'lucide-react';
 import { memo } from 'react';
 import styles from './TidesPage.module.css';
 import type { CurrentTideStatus } from './tidesTypes';
@@ -8,9 +8,11 @@ type TideCurrentPanelProps = {
     currentTide: CurrentTideStatus;
     now: Date;
     nowAdjusted: boolean;
+    onResetTime: () => void;
+    onTimeChange: (value: Date, timeZone?: string) => void;
 }
 
-export const TideCurrentPanel = memo(function TideCurrentPanel({ currentTide, now, nowAdjusted }: Readonly<TideCurrentPanelProps>) {
+export const TideCurrentPanel = memo(function TideCurrentPanel({ currentTide, now, nowAdjusted, onResetTime, onTimeChange }: Readonly<TideCurrentPanelProps>) {
     const DirectionIcon = currentTide.incoming ? WavesArrowUp : WavesArrowDown;
     const NextTideIcon = currentTide.nextTide.high ? WavesArrowUp : WavesArrowDown;
     const followingTide = currentTide.followingTide;
@@ -20,7 +22,11 @@ export const TideCurrentPanel = memo(function TideCurrentPanel({ currentTide, no
         <section className={styles.tidesCurrentPanel} aria-label='Current, next, and following tide' aria-live='polite'>
             <div className={styles.tidesCurrentRow}>
                 <div className={styles.tidesCurrentTime}>
-                    <Clock3 aria-hidden='true' />
+                    {nowAdjusted ? (
+                        <button type='button' className={styles.tidesResetTime} onClick={onResetTime} aria-label='Reset to current time' title='Reset to current time'><RotateCcw aria-hidden='true' /></button>
+                    ) : (
+                        <Clock3 aria-hidden='true' />
+                    )}
                     <div className={styles.tidesCurrentDetails}>
                         <span>{nowAdjusted ? 'Time' : 'Now'}</span>
                         <strong>{formatTideTime(now, currentTide.timeZone)}</strong>
@@ -33,7 +39,15 @@ export const TideCurrentPanel = memo(function TideCurrentPanel({ currentTide, no
             </div>
             <div className={styles.tidesNextRow}>
                 <div className={styles.tidesCurrentTime}>
-                    <Clock3 aria-hidden='true' />
+                    <button
+                        type='button'
+                        className={styles.tidesJumpToTime}
+                        onClick={() => onTimeChange(currentTide.nextTide.time, currentTide.nextTide.timeZone)}
+                        aria-label={`Show next tide at ${formatTideTime(currentTide.nextTide.time, currentTide.nextTide.timeZone)} on graph`}
+                        title='Show next tide on graph'
+                    >
+                        <Clock3 aria-hidden='true' />
+                    </button>
                     <div className={styles.tidesCurrentDetails}><span>Next</span><strong>{formatTideTime(currentTide.nextTide.time, currentTide.nextTide.timeZone)}</strong></div>
                 </div>
                 <div className={`${styles.tidesNextTide} ${currentTide.nextTide.high ? styles.tidesCurrentDirectionIncoming : styles.tidesCurrentDirectionOutgoing}`}>
@@ -44,7 +58,15 @@ export const TideCurrentPanel = memo(function TideCurrentPanel({ currentTide, no
             {followingTide && (
                 <div className={styles.tidesFollowingRow}>
                     <div className={styles.tidesCurrentTime}>
-                        <Clock3 aria-hidden='true' />
+                        <button
+                            type='button'
+                            className={styles.tidesJumpToTime}
+                            onClick={() => onTimeChange(followingTide.time, followingTide.timeZone)}
+                            aria-label={`Show following tide at ${formatTideTime(followingTide.time, followingTide.timeZone)} on graph`}
+                            title='Show following tide on graph'
+                        >
+                            <Clock3 aria-hidden='true' />
+                        </button>
                         <div className={styles.tidesCurrentDetails}><span>Following</span><strong>{formatTideTime(followingTide.time, followingTide.timeZone)}</strong></div>
                     </div>
                     <div className={`${styles.tidesNextTide} ${followingTide.high ? styles.tidesCurrentDirectionIncoming : styles.tidesCurrentDirectionOutgoing}`}>

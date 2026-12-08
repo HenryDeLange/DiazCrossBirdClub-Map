@@ -34,11 +34,8 @@
 
 .tides-page-embedded .tides-shell {
     width: 100%;
-    padding-inline: 1rem;
-}
-
-@media (max-width: 820px) {
-    .tides-page-embedded .tides-shell { padding-inline: 0.85rem; }
+    padding-top: 0;
+    padding-inline: 0;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -199,7 +196,7 @@
 }
 
 .tides-current-time svg {
-    color: var(--tides-muted);
+    color: currentColor;
 }
 
 .tides-current-direction-incoming svg {
@@ -234,10 +231,9 @@
     display: inline-grid;
     place-items: center;
     flex-shrink: 0;
-    width: 1.8rem;
-    height: 1.8rem;
-    margin-left: 0.2rem;
-    padding: 0.3rem;
+    width: 1.4rem;
+    height: 1.4rem;
+    padding: 0;
     border: 0;
     border-radius: 50%;
     background: transparent;
@@ -251,9 +247,24 @@
     outline: none;
 }
 
-.tides-reset-time svg {
-    width: 1rem;
-    height: 1rem;
+.tides-jump-to-time {
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 1.4rem;
+    height: 1.4rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--tides-muted);
+    cursor: pointer;
+}
+
+.tides-jump-to-time:hover,
+.tides-jump-to-time:focus-visible {
+    color: var(--tides-ink);
+    outline: none;
 }
 
 .tides-moon-panel {
@@ -332,6 +343,29 @@
     white-space: nowrap;
 }
 
+.tides-day-date-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 0.15rem;
+    background: transparent;
+    color: var(--tides-muted);
+    cursor: pointer;
+    font: inherit;
+}
+
+.tides-day-date-button:hover .tides-day-date,
+.tides-day-date-button:focus-visible .tides-day-date {
+    color: var(--tides-ink);
+}
+
+.tides-day-date-button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
 .tides-current-panel strong {
     color: var(--tides-ink);
     font-size: 1rem;
@@ -379,11 +413,6 @@
     color: var(--tides-ink);
 }
 
-.tides-wave-header h2 .tides-reset-time svg {
-    width: 1rem;
-    height: 1rem;
-}
-
 .tides-wave-graphic {
     padding: 0.5rem 0.75rem 0.6rem;
 }
@@ -394,6 +423,7 @@
     height: auto;
     overflow: visible;
     cursor: crosshair;
+    touch-action: pan-y;
     -webkit-user-select: none;
     user-select: none;
 }
@@ -531,13 +561,8 @@
 
 .tides-current-time-marker {
     color: var(--tides-ink);
-    cursor: grab;
-    touch-action: none;
+    cursor: crosshair;
     outline: none;
-}
-
-.tides-current-time-marker:active {
-    cursor: grabbing;
 }
 
 .tides-current-time-marker:focus-visible {

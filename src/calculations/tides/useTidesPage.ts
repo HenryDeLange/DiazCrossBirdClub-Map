@@ -75,7 +75,11 @@ export function useTidesPage({ embedded = false, initialCoordinates }: Readonly<
         setLocationLocked(true);
         setCoordinates(nextCoordinates);
     }, []);
-    const onTimeChange = useCallback((nextTime: Date) => {
+    const onTimeChange = useCallback((nextTime: Date, timeZone?: string) => {
+        if (timeZone) {
+            setDateValue(formatDateInput(nextTime, timeZone));
+        }
+
         setNow(nextTime);
         setNowAdjusted(true);
     }, []);
