@@ -5,13 +5,34 @@
 .coordinateControls label { display: flex; align-items: center; }
 
 .inputs { flex-wrap: wrap; gap: 0.5rem 0.9rem; min-width: 0; }
+.inputsWithPopups { width: max-content; flex: 0 0 auto; flex-wrap: nowrap; gap: 0.5rem; }
+.dateControl,
+.locationControl { position: relative; display: flex; align-items: center; min-width: 0; }
+.popupTrigger { display: inline-grid; place-items: center; flex: 0 0 auto; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--date-location-line, rgba(17, 17, 17, 0.18)); border-radius: 0.35rem; background: var(--date-location-surface, #f8f8f8); color: var(--date-location-muted, #626262); cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
+.popupTrigger:hover,
+.popupTrigger:focus-visible,
+.popupTrigger[aria-expanded='true'] { border-color: var(--date-location-ink, #111111); background: var(--date-location-selected, #e0e0e0); color: var(--date-location-ink, #111111); outline: none; }
+.datePopup,
+.locationPopup { position: absolute; top: calc(100% + 0.45rem); left: 50%; z-index: 10; display: none; box-sizing: border-box; padding: 0.65rem; border: 1px solid var(--date-location-line, rgba(17, 17, 17, 0.18)); border-radius: 0.6rem; background: var(--date-location-surface, #f8f8f8); color: var(--date-location-ink, #111111); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.2); }
+.datePopup { width: min(14rem, calc(100vw - 2rem)); margin-left: max(-7rem, calc(1rem - 50vw)); }
+.locationPopup { --date-location-coordinate-width: 5rem; width: min(16.5rem, calc(100vw - 2rem)); margin-left: max(-8.25rem, calc(1rem - 50vw)); }
+.popupOpen { display: block; animation: locationPopupEnter 150ms ease-out both; }
+.datePopup .dateBlock { width: 100%; min-width: 0; gap: 0; }
+.datePopup .sectionLabel,
+.locationPopup .sectionLabel { display: none; }
+.datePopup .dateBlock input { width: 100%; min-width: 0; max-width: 100%; flex: 1 1 auto; }
+.locationPopup .locationBlock { align-items: center; width: 100%; min-width: 0; gap: 0.4rem; padding: 0; border: 0; }
+.locationPopup .coordinateControls { flex-wrap: nowrap; min-width: 0; width: 100%; gap: 0.35rem; }
+.locationPopup .coordinateControls label { flex: 1 1 5rem; min-width: 0; }
+.locationPopup .coordinateInputWrap { width: auto; min-width: 0; flex: 1 1 auto; }
+.locationPopup .coordinateInput { min-width: 0; max-width: 100%; }
 .fieldSection { gap: 0.25rem; }
 .locationBlock { position: relative; gap: 0.6rem; padding-left: 0.9rem; border-left: 1px solid var(--date-location-line, rgba(17, 17, 17, 0.18)); }
 .sectionLabel { color: var(--date-location-muted, #626262); font-size: 0.7rem; font-weight: 800; letter-spacing: 0.12em; line-height: 1; text-transform: uppercase; white-space: nowrap; }
 .dateLabel { cursor: default; }
 
 .dateBlock input,
-.coordinateInput { min-height: 1.7rem; box-sizing: border-box; border: 1px solid var(--date-location-line, rgba(17, 17, 17, 0.18)); border-radius: 0.35rem; outline: none; background: var(--date-location-surface, #f8f8f8); color: var(--date-location-ink, #111111); font: inherit; overflow: hidden; transform: translateZ(0); will-change: transform; }
+.coordinateInput { min-height: 1.7rem; box-sizing: border-box; border: 1px solid var(--date-location-line, rgba(17, 17, 17, 0.18)); border-radius: 0.35rem; outline: none; background: var(--date-location-surface, #f8f8f8); color: var(--date-location-ink, #111111); font: inherit; overflow: hidden; }
 .dateBlock input { padding: 0 0.35rem; cursor: pointer; }
 .dateBlock input::-webkit-calendar-picker-indicator { cursor: pointer; }
 .dateBlock input:focus,
@@ -23,9 +44,9 @@
 .coordinateInput { width: 100%; padding: 0.15rem 0.35rem 0.15rem 1.15rem; font-weight: 400; line-height: 1; }
 .coordinateInput:read-only { border-color: transparent; background: transparent; box-shadow: none; cursor: default; }
 
-.ghostButton { display: inline-grid; place-items: center; flex-shrink: 0; width: 2rem; height: 2rem; font-weight: 400; padding: 0; border: 1px solid transparent; border-radius: 0.35rem; background: transparent; color: var(--date-location-muted, #626262); cursor: pointer; font: inherit; transition: background-color 150ms ease, color 150ms ease; transform: translateZ(0); will-change: transform; }
+.ghostButton { display: inline-grid; place-items: center; flex-shrink: 0; width: 2rem; height: 2rem; font-weight: 400; padding: 0; border: 1px solid transparent; border-radius: 0.35rem; background: transparent; color: var(--date-location-muted, #626262); cursor: pointer; font: inherit; transition: color 150ms ease; transform: translateZ(0); will-change: transform; }
 .ghostButton:hover,
-.ghostButton:focus-visible { border-color: transparent; background: var(--date-location-selected, #e0e0e0); color: var(--date-location-ink, #111111); outline: none; }
+.ghostButton:focus-visible { border-color: transparent; background: transparent; color: var(--date-location-ink, #111111); outline: none; }
 .loading { color: var(--action-color, #111111) !important; animation: pulse 900ms ease-in-out infinite alternate; }
 .loading svg { animation: spin 900ms linear infinite; transform-origin: center; }
 .success { color: var(--action-color, #111111) !important; }
@@ -46,6 +67,7 @@
 
 @media (max-width: 720px) {
     .inputs { width: 100%; align-items: flex-end; flex-direction: row; flex-wrap: nowrap; gap: 0.35rem 0.6rem; }
+    .inputsWithPopups { width: max-content; align-items: center; flex: 0 0 auto; flex-direction: row; flex-wrap: nowrap; gap: 0.5rem; }
     .fieldSection { width: auto; min-width: 0; box-sizing: border-box; }
     .sectionLabel svg { display: none; }
     .dateBlock { display: flex; flex: 0 0 auto; align-items: flex-end; gap: 0; }
@@ -57,4 +79,23 @@
     .coordinateInputWrap { width: auto; flex: 1 1 auto; }
     .coordinateInput { min-width: 0; max-width: 100%; min-height: 1.7rem; padding: 0.08rem 0.25rem 0.08rem 1.05rem; }
     .ghostButton { align-self: flex-end; width: 2rem; height: 2rem; }
+    .inputsWithPopups .popupTrigger { width: 1.75rem; height: 1.75rem; }
+}
+
+@keyframes locationPopupEnter {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@media (max-width: 320px) {
+    .inputsWithPopups .popupTrigger { width: 1.5rem; height: 1.5rem; }
+    .locationPopup { width: min(14rem, calc(100vw - 2rem)); margin-left: max(-7rem, calc(1rem - 50vw)); }
+}
+
+@media (max-width: 280px) {
+    .locationPopup { width: min(13.25rem, calc(100vw - 2rem)); margin-left: max(-6.625rem, calc(1rem - 50vw)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .popupOpen { animation: none; }
 }

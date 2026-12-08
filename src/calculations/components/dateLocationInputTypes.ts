@@ -8,6 +8,7 @@ export type DateLocationInputsProps = {
     coordinatePrecision?: number;
     locationView?: boolean;
     requestLocationOnMount?: boolean;
+    compactControls?: boolean;
     onInputValidityChange?: (isValid: boolean) => void;
     idPrefix: string;
 }

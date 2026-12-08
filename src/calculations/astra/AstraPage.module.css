@@ -107,6 +107,8 @@
 }
 
 .astra-toolbar-controls {
+    --date-location-date-width: 7.5rem;
+    --date-location-coordinate-width: 3.25rem;
     flex-wrap: wrap;
     gap: 0.7rem 1.2rem;
     min-width: 0;
@@ -1036,8 +1038,11 @@ button.astra-event-row:focus-visible,
     }
 
     .astra-page-embedded .astra-toolbar-controls {
-        width: 100%;
+        display: flex;
+        flex: 0 0 auto;
+        width: auto;
         padding-right: 0;
+        gap: 0;
     }
 
     .astra-toolbar>.astra-toolbar-actions,

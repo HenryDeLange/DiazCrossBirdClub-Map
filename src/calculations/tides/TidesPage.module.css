@@ -81,6 +81,12 @@
     gap: 1rem;
 }
 
+.tides-toolbar-controls {
+    --date-location-date-width: 6.5rem;
+    --date-location-coordinate-width: 3rem;
+    min-width: 0;
+}
+
 .tides-toolbar-actions {
     display: flex;
     align-items: center;
@@ -631,6 +637,13 @@
     display: grid;
     grid-template-columns: 1fr;
     gap: 1rem;
+}
+
+.tides-station-column {
+    display: grid;
+    align-content: start;
+    gap: 0.6rem;
+    min-width: 0;
 }
 
 .tides-station-panel {

@@ -6,7 +6,7 @@ import type { TidesPageProps } from './tidesTypes';
 import { formatCurrentTideSummary } from './tidesUtils';
 import { useTidesPage } from './useTidesPage';
 
-export default function TidesPage({ embedded = false, initialCoordinates, onCopyTextChange }: Readonly<TidesPageProps>) {
+export default function TidesPage({ embedded = false, initialCoordinates, onCopyTextChange, onHeaderControlsChange }: Readonly<TidesPageProps>) {
     const page = useTidesPage({ embedded, initialCoordinates });
     const copyText = page.currentTide ? formatCurrentTideSummary(page.currentTide, page.now, page.dateValue, page.coordinates) : null;
 
@@ -26,6 +26,7 @@ export default function TidesPage({ embedded = false, initialCoordinates, onCopy
                     coordinates={page.coordinates}
                     onCoordinatesChange={page.onCoordinatesChange}
                     requestLocationOnMount={page.shouldRequestLocation}
+                    onHeaderControlsChange={onHeaderControlsChange}
                     onShare={page.onShare}
                     copyText={copyText}
                 />

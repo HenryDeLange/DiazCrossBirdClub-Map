@@ -10,6 +10,7 @@ type MapDrawerProps = {
     label?: string;
     title: ReactNode;
     topbarAction?: ReactNode;
+    headerCenter?: ReactNode;
     headerAction?: ReactNode;
     height: number;
     onHeightChange?: (height: number) => void;
@@ -31,6 +32,7 @@ export function MapDrawer({
     label,
     title,
     topbarAction,
+    headerCenter,
     headerAction,
     height,
     onHeightChange,
@@ -217,12 +219,25 @@ export function MapDrawer({
                         <X className={`${styles.topbarIcon} ${styles.closeIcon}`} />
                     </button>
                 </div>
-                <div className={styles.header}>
-                    <div>
-                        {label && <div className={styles.label}>{label}</div>}
-                        <div className={styles.title}>{title}</div>
-                    </div>
-                    {headerAction}
+                <div className={`${styles.header}${headerCenter != null ? ` ${styles.headerWithCenter}` : ''}`}>
+                    {headerCenter != null ? (
+                        <>
+                            <div className={styles.headerTitle}>
+                                {label && <div className={styles.label}>{label}</div>}
+                                <div className={styles.title}>{title}</div>
+                            </div>
+                            <div className={styles.headerCenter}>{headerCenter}</div>
+                            <div className={styles.headerRight}>{headerAction}</div>
+                        </>
+                    ) : (
+                        <>
+                            <div>
+                                {label && <div className={styles.label}>{label}</div>}
+                                <div className={styles.title}>{title}</div>
+                            </div>
+                            {headerAction}
+                        </>
+                    )}
                 </div>
                 <div className={styles.body}>
                     {children}

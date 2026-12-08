@@ -1,5 +1,5 @@
 import { ExternalLink, SunMoon } from 'lucide-react';
-import { lazy, Suspense, useCallback, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useRef, useState, type ReactNode } from 'react';
 import { getAstraPathname } from '../../appRouting';
 import type { AstraCopyTexts } from '../../calculations/astra/astraTypes';
 import { CopyToClipboardButton } from '../../calculations/components/CopyToClipboardButton';
@@ -28,6 +28,7 @@ export function AstraControl({ drawerHeight, onDrawerHeightChange, isOpen, onTog
     const copyFullEventsTextRef = useRef<string | null>(null);
     const copyTextAvailableRef = useRef(false);
     const [hasCopyText, setHasCopyText] = useState(false);
+    const [headerCenter, setHeaderCenter] = useState<ReactNode | null>(null);
     const handleCopyTextChange = useCallback((texts: AstraCopyTexts | null) => {
         copySummaryTextRef.current = texts?.summary ?? null;
         copyFullEventsTextRef.current = texts?.fullEvents ?? null;
@@ -59,6 +60,7 @@ export function AstraControl({ drawerHeight, onDrawerHeightChange, isOpen, onTog
                 topbarAction={!isLocationView && (
                     <a href={getAstraPathname()} target='_blank' rel='noreferrer' aria-label='Open sun and moon guide in a new tab' title='Open sun and moon guide in a new tab'><ExternalLink size={18} /></a>
                 )}
+                headerCenter={headerCenter}
                 headerAction={(
                     <div className={styles.headerActions}>
                         <CopyToClipboardButton text={null} textRef={copySummaryTextRef} enabled={hasCopyText} className={`drawer-header-action ${styles.headerAction}`} copyLabel='Copy sunrise, sunset, and birding times' copiedLabel='Birding times copied' failedLabel='Could not copy birding times' />
@@ -71,7 +73,7 @@ export function AstraControl({ drawerHeight, onDrawerHeightChange, isOpen, onTog
                 showMapCenterMarker={!isLocationView}
             >
                 <Suspense fallback={<div className={drawerStyles.empty} role='status'>Loading sun and moon guide...</div>}>
-                    <AstraPage key={`${initialCoordinates.latitude}:${initialCoordinates.longitude}`} embedded initialCoordinates={initialCoordinates} locationView={isLocationView} onCopyTextChange={handleCopyTextChange} />
+                    <AstraPage key={`${initialCoordinates.latitude}:${initialCoordinates.longitude}`} embedded initialCoordinates={initialCoordinates} locationView={isLocationView} onCopyTextChange={handleCopyTextChange} onHeaderControlsChange={setHeaderCenter} />
                 </Suspense>
             </MapDrawer>
         </>

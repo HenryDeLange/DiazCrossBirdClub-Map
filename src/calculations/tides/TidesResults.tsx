@@ -28,10 +28,12 @@ export const TidesResults = memo(function TidesResults({ currentTide, now, nowAd
                 {weightedExtremes.length > 0 && <TideWaveGraphic extremes={weightedExtremes} date={selectedDate} now={now} onDateChange={onDateChange} onTimeChange={onTimeChange} />}
                 {currentTide && <TideCurrentPanel currentTide={currentTide} now={now} nowAdjusted={nowAdjusted} onResetTime={onResetTime} onTimeChange={onTimeChange} />}
                 <TideMoonPanel date={selectedDate} coordinates={coordinates} />
-                <p className={styles.tidesDisclaimer}>Tide estimates are for planning birdwatching activities, not navigation.</p>
             </div>
-            <div className={styles.tidesStationList}>
-                {predictions.map((prediction) => <TideStationPanel key={prediction.station.id} prediction={prediction} />)}
+            <div className={styles.tidesStationColumn}>
+                <div className={styles.tidesStationList}>
+                    {predictions.map((prediction) => <TideStationPanel key={prediction.station.id} prediction={prediction} />)}
+                </div>
+                <p className={styles.tidesDisclaimer}>Tide estimates are for planning birdwatching activities, not navigation.</p>
             </div>
         </div>
     );

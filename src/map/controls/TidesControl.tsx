@@ -1,5 +1,5 @@
 import { ExternalLink, WavesHorizontal } from 'lucide-react';
-import { lazy, Suspense, useCallback, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useRef, useState, type ReactNode } from 'react';
 import { getTidesPathname } from '../../appRouting';
 import { CopyToClipboardButton } from '../../calculations/components/CopyToClipboardButton';
 import type { Coordinates } from '../../calculations/components/dateLocationUtils';
@@ -26,6 +26,7 @@ export function TidesControl({ drawerHeight, onDrawerHeightChange, isOpen, onTog
     const copyTextRef = useRef<string | null>(null);
     const copyTextAvailableRef = useRef(false);
     const [hasCopyText, setHasCopyText] = useState(false);
+    const [headerCenter, setHeaderCenter] = useState<ReactNode | null>(null);
     const handleCopyTextChange = useCallback((text: string | null) => {
         copyTextRef.current = text;
         const isAvailable = text !== null;
@@ -56,6 +57,7 @@ export function TidesControl({ drawerHeight, onDrawerHeightChange, isOpen, onTog
                 topbarAction={!isLocationView && (
                     <a href={getTidesPathname()} target='_blank' rel='noreferrer' aria-label='Open tide guide in a new tab' title='Open tide guide in a new tab'><ExternalLink size={18} /></a>
                 )}
+                headerCenter={headerCenter}
                 headerAction={!isLocationView && (
                     <div className={styles.headerActions}>
                         <CopyToClipboardButton text={null} textRef={copyTextRef} enabled={hasCopyText} className={`drawer-header-action ${styles.headerAction}`} copyLabel='Copy current, next, and following tide details' copiedLabel='Tide details copied' failedLabel='Could not copy tide details' />
@@ -67,7 +69,7 @@ export function TidesControl({ drawerHeight, onDrawerHeightChange, isOpen, onTog
                 showMapCenterMarker={!isLocationView}
             >
                 <Suspense fallback={<div className={drawerStyles.empty} role='status'>Loading tide guide...</div>}>
-                    <TidesPage key={`${initialCoordinates.latitude}:${initialCoordinates.longitude}`} embedded initialCoordinates={initialCoordinates} onCopyTextChange={handleCopyTextChange} />
+                    <TidesPage key={`${initialCoordinates.latitude}:${initialCoordinates.longitude}`} embedded initialCoordinates={initialCoordinates} onCopyTextChange={handleCopyTextChange} onHeaderControlsChange={setHeaderCenter} />
                 </Suspense>
             </MapDrawer>
         </>

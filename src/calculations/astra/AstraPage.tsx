@@ -6,7 +6,7 @@ import type { AstraPageProps } from './astraTypes';
 import { formatAstraBirdingSummaryForClipboard, formatSkyEventsForClipboard } from './astraUtils';
 import { useAstraPage } from './useAstraPage';
 
-export default function AstraPage({ embedded = false, initialCoordinates, locationView = false, onCopyTextChange }: Readonly<AstraPageProps>) {
+export default function AstraPage({ embedded = false, initialCoordinates, locationView = false, onCopyTextChange, onHeaderControlsChange }: Readonly<AstraPageProps>) {
     const page = useAstraPage({ embedded, initialCoordinates, locationView });
     const copyTexts = useMemo(() => page.astronomy ? {
         summary: formatAstraBirdingSummaryForClipboard(page.dateValue, page.coordinates, page.astronomy),
@@ -31,6 +31,7 @@ export default function AstraPage({ embedded = false, initialCoordinates, locati
                     locationView={page.locationView}
                     requestLocationOnMount={page.shouldRequestLocation}
                     onInputValidityChange={page.onInputValidityChange}
+                    onHeaderControlsChange={onHeaderControlsChange}
                     onShare={page.onShare}
                     copyTexts={copyTexts}
                 />

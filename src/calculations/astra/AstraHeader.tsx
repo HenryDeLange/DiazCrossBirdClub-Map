@@ -1,5 +1,5 @@
 import { Map, Share2 } from 'lucide-react';
-import { memo } from 'react';
+import { memo, useLayoutEffect, useMemo } from 'react';
 import { getBasePathname } from '../../appRouting';
 import { CopyToClipboardButton } from '../components/CopyToClipboardButton';
 import { DateLocationInputs } from '../components/DateLocationInputs';
@@ -16,17 +16,36 @@ type AstraHeaderProps = {
     locationView: boolean;
     requestLocationOnMount: boolean;
     onInputValidityChange: (value: boolean) => void;
+    onHeaderControlsChange?: (controls: React.ReactNode | null) => void;
     onShare: () => void;
     copyTexts: AstraCopyTexts | null;
 }
 
-export const AstraHeader = memo(function AstraHeader({ embedded, dateValue, onDateChange, coordinates, onCoordinatesChange, locationView, requestLocationOnMount, onInputValidityChange, onShare, copyTexts }: Readonly<AstraHeaderProps>) {
+export const AstraHeader = memo(function AstraHeader({ embedded, dateValue, onDateChange, coordinates, onCoordinatesChange, locationView, requestLocationOnMount, onInputValidityChange, onHeaderControlsChange, onShare, copyTexts }: Readonly<AstraHeaderProps>) {
+    const usesHeaderCenter = embedded && onHeaderControlsChange !== undefined;
+    const toolbarControls = useMemo(() => (
+        <div className={styles.astraToolbarControls}>
+            <DateLocationInputs dateValue={dateValue} onDateChange={onDateChange} coordinates={coordinates} onCoordinatesChange={onCoordinatesChange} coordinatePrecision={4} locationView={locationView} requestLocationOnMount={requestLocationOnMount} onInputValidityChange={onInputValidityChange} compactControls={usesHeaderCenter} idPrefix='astra' />
+        </div>
+    ), [coordinates, dateValue, locationView, onCoordinatesChange, onDateChange, onInputValidityChange, requestLocationOnMount, usesHeaderCenter]);
+
+    useLayoutEffect(() => {
+        if (!usesHeaderCenter || !onHeaderControlsChange) {
+            return;
+        }
+
+        onHeaderControlsChange(toolbarControls);
+        return () => onHeaderControlsChange(null);
+    }, [onHeaderControlsChange, toolbarControls, usesHeaderCenter]);
+
+    if (usesHeaderCenter) {
+        return null;
+    }
+
     return (
         <header className={styles.astraHeader}>
             <div className={styles.astraToolbar}>
-                <div className={styles.astraToolbarControls}>
-                    <DateLocationInputs dateValue={dateValue} onDateChange={onDateChange} coordinates={coordinates} onCoordinatesChange={onCoordinatesChange} coordinatePrecision={4} locationView={locationView} requestLocationOnMount={requestLocationOnMount} onInputValidityChange={onInputValidityChange} idPrefix='astra' />
-                </div>
+                {toolbarControls}
                 {!embedded && (
                     <div className={styles.astraToolbarActions}>
                         <CopyToClipboardButton text={copyTexts?.summary ?? null} className={styles.astraMapLink} copyLabel='Copy sunrise, sunset, and birding times' copiedLabel='Birding times copied' failedLabel='Could not copy birding times' />

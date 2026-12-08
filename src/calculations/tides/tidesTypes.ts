@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Coordinates } from '../components/dateLocationUtils';
 import type { TidePrediction, TideStation, WeightedTideExtreme, WeightedTideLevel } from './tideData';
 
@@ -5,6 +6,7 @@ export type TidesPageProps = {
     embedded?: boolean;
     initialCoordinates?: Coordinates;
     onCopyTextChange?: (text: string | null) => void;
+    onHeaderControlsChange?: (controls: ReactNode | null) => void;
 }
 
 export type TideStationState = {

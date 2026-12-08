@@ -7,6 +7,7 @@ export type AstraPageProps = {
     initialCoordinates?: Coordinates;
     locationView?: boolean;
     onCopyTextChange?: (texts: AstraCopyTexts | null) => void;
+    onHeaderControlsChange?: (controls: ReactNode | null) => void;
 }
 
 export type AstraCopyTexts = {
