@@ -251,12 +251,21 @@ export function GBIFSpeciesCard({ species, mediaBounds, isSpeciesNameLoading, on
     const commonNameClassName = isProvisionalCommonName
         ? `${styles.gbifCommonName} ${styles.gbifCommonNamePending} ${styles.gbifCommonNameScientific}`
         : styles.gbifCommonName;
+    const speciesLayer = {
+        gbifTaxonKey: species.speciesKey,
+        scientificName: species.scientificName || `GBIF taxon ${species.speciesKey}`,
+        displayName: species.commonName || species.scientificName || `GBIF taxon ${species.speciesKey}`
+    };
 
     return (
         <article ref={cardRef} className={styles.gbifCard}>
             <SpeciesImageGallery
                 imageAlt={commonName}
                 images={mediaState.images}
+                species={speciesLayer}
+                onShowSpeciesLayer={onShowSpeciesLayer}
+                activeSpeciesLayer={activeSpeciesLayer}
+                onClearSpeciesLayer={onClearSpeciesLayer}
                 loading={mediaState.loading}
                 error={mediaState.error}
                 conservationStatus={species.conservationStatus}
@@ -284,11 +293,7 @@ export function GBIFSpeciesCard({ species, mediaBounds, isSpeciesNameLoading, on
                 <span className={styles.gbifOccurrenceCount}>{species.occurrenceCount.toLocaleString()} occurrences</span>
                 <SpeciesCardActions
                     attribution={selectedImage?.attribution}
-                    species={{
-                        gbifTaxonKey: species.speciesKey,
-                        scientificName: species.scientificName || `GBIF taxon ${species.speciesKey}`,
-                        displayName: species.commonName || species.scientificName || `GBIF taxon ${species.speciesKey}`
-                    }}
+                    species={speciesLayer}
                     onShowSpeciesLayer={onShowSpeciesLayer}
                     activeSpeciesLayer={activeSpeciesLayer}
                     onClearSpeciesLayer={onClearSpeciesLayer}

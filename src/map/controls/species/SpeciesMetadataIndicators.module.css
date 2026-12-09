@@ -25,6 +25,7 @@
 .trigger:focus-visible .icon,
 .trigger[aria-expanded='true'] .icon {
     color: var(--action-color);
+    opacity: 1;
 }
 
 .trigger:focus-visible {
@@ -35,6 +36,8 @@
 .icon {
     width: 0.85rem;
     height: 0.85rem;
+    color: var(--drawer-muted);
+    opacity: 0.45;
 }
 
 .popup {

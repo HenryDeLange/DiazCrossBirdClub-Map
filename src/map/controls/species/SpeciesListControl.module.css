@@ -4,6 +4,8 @@
     min-width: 0;
 }
 
+.speciesContent { scrollbar-gutter: stable; }
+
 .virtualGridRow {
     box-sizing: border-box;
     align-items: stretch;
@@ -37,9 +39,6 @@
 .sourceButton[aria-pressed='true'] img { filter: none; opacity: 0.85; }
 .sourceButton:hover { background: var(--button-hover); }
 .sourceButton:focus-visible { outline: 2px solid var(--action-color); outline-offset: 2px; }
-.viewButton { color: var(--drawer-muted) !important; font-style: normal; text-decoration: none; }
-.viewButton:hover,
-.viewButton:focus-visible { border-color: var(--action-color); color: var(--action-color) !important; }
 
 .card {
     display: flex;

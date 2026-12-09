@@ -1,7 +1,8 @@
 import { ChevronLeft, ChevronRight, Copyright, Hd, Image as ImageIcon, ImageDown, LayoutGrid, MapPin, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import type { SpeciesImage } from './types';
+import { SpeciesMapLayerButton } from './SpeciesCardActions';
+import type { ActiveSpeciesLayer, SpeciesImage, SpeciesLayerSelection } from './types';
 import { VirtualizedGrid } from './VirtualizedGrid';
 import styles from './SpeciesImageGallery.module.css';
 
@@ -9,6 +10,10 @@ type SpeciesImageViewerProps = {
     images: readonly SpeciesImage[];
     imageIndex: number;
     imageAlt: string;
+    species: SpeciesLayerSelection;
+    onShowSpeciesLayer: (selection: SpeciesLayerSelection) => void;
+    activeSpeciesLayer: ActiveSpeciesLayer | null;
+    onClearSpeciesLayer: () => void;
     additionalImagesLoading: boolean;
     hasMoreImages: boolean;
     loadingMoreImages: boolean;
@@ -39,6 +44,10 @@ export function SpeciesImageViewer({
     images,
     imageIndex,
     imageAlt,
+    species,
+    onShowSpeciesLayer,
+    activeSpeciesLayer,
+    onClearSpeciesLayer,
     additionalImagesLoading,
     hasMoreImages,
     loadingMoreImages,
@@ -581,12 +590,19 @@ export function SpeciesImageViewer({
                                 {image.labels.map((label) => <span className={styles.label} key={label}>{label}</span>)}
                             </div>
                         )}
-                        <div
-                            className={styles.viewerNavigation}
-                            role='group'
-                            aria-label='Image navigation'
-                            onPointerDown={(event) => event.stopPropagation()}
-                        >
+                        <div className={styles.viewerControls} onPointerDown={(event) => event.stopPropagation()}>
+                            <SpeciesMapLayerButton
+                                className={styles.viewerMapLayerButton}
+                                species={species}
+                                onShowSpeciesLayer={onShowSpeciesLayer}
+                                activeSpeciesLayer={activeSpeciesLayer}
+                                onClearSpeciesLayer={onClearSpeciesLayer}
+                            />
+                            <div
+                                className={styles.viewerNavigation}
+                                role='group'
+                                aria-label='Image navigation'
+                            >
                             <button
                                 type='button'
                                 className={styles.imageSizeToggle}
@@ -617,6 +633,7 @@ export function SpeciesImageViewer({
                                     </button>
                                 </>
                             )}
+                            </div>
                         </div>
                         <div
                             className={styles.floatingZoomControls}

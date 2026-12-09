@@ -3,12 +3,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { SpeciesConservationIndicator } from './SpeciesConservationIndicator';
 import { SpeciesImageViewer } from './SpeciesImageViewer';
 import type { INatConservationStatus } from '../../iNatTypes';
-import type { SpeciesImage } from './types';
+import type { ActiveSpeciesLayer, SpeciesImage, SpeciesLayerSelection } from './types';
 import styles from './SpeciesImageGallery.module.css';
 
 type SpeciesImageGalleryProps = {
     imageAlt: string;
     images: readonly SpeciesImage[];
+    species: SpeciesLayerSelection;
+    onShowSpeciesLayer: (selection: SpeciesLayerSelection) => void;
+    activeSpeciesLayer: ActiveSpeciesLayer | null;
+    onClearSpeciesLayer: () => void;
     loading?: boolean;
     error?: boolean;
     conservationStatus?: INatConservationStatus;
@@ -24,6 +28,10 @@ type SpeciesImageGalleryProps = {
 export function SpeciesImageGallery({
     imageAlt,
     images,
+    species,
+    onShowSpeciesLayer,
+    activeSpeciesLayer,
+    onClearSpeciesLayer,
     loading = false,
     error = false,
     conservationStatus,
@@ -168,6 +176,10 @@ export function SpeciesImageGallery({
                     images={images}
                     imageIndex={selectedIndex}
                     imageAlt={imageAlt}
+                    species={species}
+                    onShowSpeciesLayer={onShowSpeciesLayer}
+                    activeSpeciesLayer={activeSpeciesLayer}
+                    onClearSpeciesLayer={onClearSpeciesLayer}
                     additionalImagesLoading={additionalImagesLoading}
                     hasMoreImages={hasMoreImages}
                     loadingMoreImages={loadingMoreImages}

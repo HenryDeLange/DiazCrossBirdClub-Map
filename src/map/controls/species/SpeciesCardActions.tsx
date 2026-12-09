@@ -11,7 +11,26 @@ type SpeciesCardActionsProps = {
     onClearSpeciesLayer: () => void;
 }
 
+type SpeciesMapLayerButtonProps = Omit<SpeciesCardActionsProps, 'attribution'> & {
+    className: string;
+}
+
 export function SpeciesCardActions({ attribution, species, onShowSpeciesLayer, activeSpeciesLayer, onClearSpeciesLayer }: Readonly<SpeciesCardActionsProps>) {
+    return (
+        <div className={styles.cardActions}>
+            <SpeciesMetadataIndicators attribution={attribution} />
+            <SpeciesMapLayerButton
+                className={styles.showMapLayerButton}
+                species={species}
+                onShowSpeciesLayer={onShowSpeciesLayer}
+                activeSpeciesLayer={activeSpeciesLayer}
+                onClearSpeciesLayer={onClearSpeciesLayer}
+            />
+        </div>
+    );
+}
+
+export function SpeciesMapLayerButton({ className, species, onShowSpeciesLayer, activeSpeciesLayer, onClearSpeciesLayer }: Readonly<SpeciesMapLayerButtonProps>) {
     const label = species.displayName || species.scientificName;
     const isActive = activeSpeciesLayer !== null && (
         species.gbifTaxonKey === activeSpeciesLayer.taxonKey
@@ -19,18 +38,15 @@ export function SpeciesCardActions({ attribution, species, onShowSpeciesLayer, a
     );
 
     return (
-        <div className={styles.cardActions}>
-            <SpeciesMetadataIndicators attribution={attribution} />
-            <button
-                type='button'
-                className={styles.showMapLayerButton}
-                onClick={() => isActive ? onClearSpeciesLayer() : onShowSpeciesLayer(species)}
-                title={isActive ? `Clear ${label} map layer` : `Show ${label} on the map`}
-                aria-label={isActive ? `Clear ${label} occurrence layer on the map` : `Show ${label} occurrence layer on the map`}
-            >
-                {isActive ? <MapPinX aria-hidden='true' /> : <MapPinPlus aria-hidden='true' />}
-            </button>
-        </div>
+        <button
+            type='button'
+            className={className}
+            onClick={() => isActive ? onClearSpeciesLayer() : onShowSpeciesLayer(species)}
+            title={isActive ? `Clear ${label} map layer` : `Show ${label} on the map`}
+            aria-label={isActive ? `Clear ${label} occurrence layer on the map` : `Show ${label} occurrence layer on the map`}
+        >
+            {isActive ? <MapPinX aria-hidden='true' /> : <MapPinPlus aria-hidden='true' />}
+        </button>
     );
 }
 

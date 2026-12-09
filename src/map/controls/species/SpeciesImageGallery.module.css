@@ -226,13 +226,15 @@
 }
 
 .floatingZoomControls button:focus-visible,
-.viewerNavigation button:focus-visible {
+.viewerNavigation button:focus-visible,
+.viewerMapLayerButton:focus-visible {
     background: var(--button-hover);
     color: var(--action-color);
 }
 
 .floatingZoomControls button:focus-visible,
-.viewerNavigation button:focus-visible {
+.viewerNavigation button:focus-visible,
+.viewerMapLayerButton:focus-visible {
     outline: 2px solid var(--action-color);
     outline-offset: 2px;
 }
@@ -251,6 +253,11 @@
 
     .floatingZoomControls button:hover,
     .viewerNavigation button:hover {
+        background: var(--button-hover);
+        color: var(--action-color);
+    }
+
+    .viewerMapLayerButton:hover {
         background: var(--button-hover);
         color: var(--action-color);
     }
@@ -341,7 +348,7 @@
 .imageLabels {
     position: absolute;
     bottom: 4.2rem;
-    left: 1rem;
+    left: 4rem;
     z-index: 2;
     display: flex;
     max-width: calc(100% - 5rem);
@@ -494,11 +501,39 @@
     overflow-wrap: anywhere;
 }
 
-.viewerNavigation {
+.viewerControls {
     position: absolute;
     bottom: 1rem;
     left: 1rem;
     z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.55rem;
+}
+
+.viewerMapLayerButton {
+    display: grid;
+    width: 2.65rem;
+    height: 2.65rem;
+    place-items: center;
+    box-sizing: border-box;
+    padding: 0;
+    border: 1px solid var(--control-border);
+    border-radius: 0.35rem;
+    background: var(--control-bg);
+    box-shadow: 0 2px 7px var(--button-shadow);
+    color: var(--control-text);
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease;
+}
+
+.viewerMapLayerButton svg {
+    width: 1.25rem;
+    height: 1.25rem;
+}
+
+.viewerNavigation {
     display: flex;
     align-items: center;
     gap: 0.2rem;

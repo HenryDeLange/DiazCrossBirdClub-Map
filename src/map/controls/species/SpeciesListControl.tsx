@@ -45,6 +45,7 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
     const commonNameLanguageLabel = `${currentCommonNameLanguage} common names. Switch to ${nextCommonNameLanguage}.`;
 
     const normalizedSearch = debouncedSearchInput.trim().toLowerCase();
+    const searchTerms = useMemo(() => normalizedSearch.split(/\s+/).filter(Boolean), [normalizedSearch]);
 
     useLayoutEffect(() => {
         scrollContainerRef.current?.scrollTo(0, 0);
@@ -65,11 +66,9 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
                 speciesCount.taxon.english_common_name,
                 speciesCount.taxon.preferred_common_name
             ].filter((commonName): commonName is string => Boolean(commonName));
-            const scientificName = speciesCount.taxon.name.toLowerCase();
-            return commonNames.some((commonName) => commonName.toLowerCase().includes(normalizedSearch))
-                || scientificName.includes(normalizedSearch);
+            return matchesSearchTerms([...commonNames, speciesCount.taxon.name], searchTerms);
         });
-    }, [commonNameLanguage, inatData, normalizedSearch]);
+    }, [commonNameLanguage, inatData, normalizedSearch, searchTerms]);
 
     const filteredGbifResults = useMemo(() => {
         if (!gbifData) {
@@ -85,11 +84,12 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
                 return false;
             }
 
-            return species.commonName.toLowerCase().includes(normalizedSearch)
-                || species.scientificName.toLowerCase().includes(normalizedSearch)
-                || String(species.speciesKey).includes(normalizedSearch);
+            return matchesSearchTerms(
+                [species.commonName, species.scientificName, String(species.speciesKey)],
+                searchTerms
+            );
         });
-    }, [gbifData, normalizedSearch]);
+    }, [gbifData, normalizedSearch, searchTerms]);
 
     const printableSpecies = useMemo(() => (isINat
         ? (inatData?.results ?? []).map((species) => ({
@@ -188,25 +188,19 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
                         )}
                     </div>
                 )}
+                topbarAction={isINat && (
+                    <a
+                        href={inat.inatUrl}
+                        target='_blank'
+                        rel='noreferrer'
+                        title='View on iNaturalist'
+                        aria-label='View on iNaturalist'
+                    >
+                        <ExternalLink size={18} aria-hidden='true' />
+                    </a>
+                )}
                 headerAction={(
                     <div className={styles.headerActions}>
-                        {isINat ? (
-                            <a
-                                className={`drawer-header-action ${styles.viewButton}`}
-                                href={inat.inatUrl}
-                                target='_blank'
-                                rel='noreferrer'
-                                title='View on iNaturalist'
-                                aria-label='View on iNaturalist'
-                            >
-                                <ExternalLink size={17} aria-hidden='true' />
-                            </a>
-                        ) : (
-                            <span
-                                className={`drawer-header-action ${styles.viewButton} ${styles.headerActionPlaceholder}`}
-                                aria-hidden='true'
-                            />
-                        )}
                         {isINat ? (
                             <button
                                 type='button'
@@ -285,7 +279,7 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
                         </div>
                     </div>
                 </div>
-                <div className={drawerStyles.content} ref={scrollContainerRef} data-species-scroll-root>
+                <div className={`${drawerStyles.content} ${styles.speciesContent}`} ref={scrollContainerRef} data-species-scroll-root>
                     {checklistNamesPending && (
                         <div className={styles.nameLoadStatus} role='status'>
                             {isINat
@@ -388,4 +382,8 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
             )}
         </>
     );
+}
+
+function matchesSearchTerms(searchableValues: readonly (string | undefined)[], searchTerms: readonly string[]): boolean {
+    return searchTerms.every((term) => searchableValues.some((value) => value?.toLowerCase().includes(term)));
 }

@@ -68,11 +68,20 @@ export function INatSpeciesCard({ speciesCount, commonName, observationsUrl, onS
 
     useEffect(() => () => photoRequestRef.current?.abort(), []);
 
+    const speciesLayer = {
+        scientificName: speciesCount.taxon.name,
+        displayName: commonName || speciesCount.taxon.name
+    };
+
     return (
         <div className={styles.card}>
             <SpeciesImageGallery
                 imageAlt={commonName}
                 images={images}
+                species={speciesLayer}
+                onShowSpeciesLayer={onShowSpeciesLayer}
+                activeSpeciesLayer={activeSpeciesLayer}
+                onClearSpeciesLayer={onClearSpeciesLayer}
                 conservationStatus={speciesCount.taxon.conservation_status}
                 additionalImagesLoading={taxonPhotosLoading}
                 onSelectedImageChange={handleSelectedImageChange}
@@ -103,10 +112,7 @@ export function INatSpeciesCard({ speciesCount, commonName, observationsUrl, onS
                     )}
                     <SpeciesCardActions
                         attribution={selectedImage?.attribution}
-                        species={{
-                            scientificName: speciesCount.taxon.name,
-                            displayName: commonName || speciesCount.taxon.name
-                        }}
+                        species={speciesLayer}
                         onShowSpeciesLayer={onShowSpeciesLayer}
                         activeSpeciesLayer={activeSpeciesLayer}
                         onClearSpeciesLayer={onClearSpeciesLayer}
