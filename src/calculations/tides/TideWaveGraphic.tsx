@@ -264,6 +264,7 @@ export const TideWaveGraphic = memo(function TideWaveGraphic({ extremes, date, n
                     viewBox='0 -26 1000 312'
                     role='img'
                     aria-label='Estimated tide heights across 24 hours. Click, tap, or drag the graph to select a time. 12-hour axis markers'
+                    data-drawer-swipe-ignore
                     onClick={handleChartClick}
                     onPointerDown={handlePointerDown}
                     onPointerMove={handlePointerMove}

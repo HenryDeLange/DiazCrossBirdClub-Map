@@ -143,16 +143,36 @@ function buildBirdingSegments(date: Date, sunTimes: SunCalc.SunTimes): TimelineS
         : new Date(sunset.getTime() + daylightMilliseconds * 0.24);
     const definitions = [
         {
-            id: 'morning-call', label: 'Morning bird call', description: 'The dawn chorus and first feeding burst, often the most active period for songbirds.', start: morningCallStart, end: morningCallEnd, color: birdingPalette.early
+            id: 'morning-call',
+            label: 'Early bird call',
+            description: 'The dawn chorus and first feeding burst, often the most active period for songbirds.',
+            start: morningCallStart,
+            end: morningCallEnd,
+            color: birdingPalette.early
         },
         {
-            id: 'morning-forage', label: 'Morning forage', description: 'A focused feeding window as birds move between cover and food before the heat builds.', start: morningForageStart, end: morningForageEnd, color: birdingPalette.midMorning
+            id: 'morning-forage',
+            label: 'Morning forage',
+            description: 'A focused feeding window as birds move between cover and food before the heat builds.',
+            start: morningForageStart,
+            end: morningForageEnd,
+            color: birdingPalette.midMorning
         },
         {
-            id: 'raptor-thermals', label: 'Raptor thermals', description: 'Late-morning warming creates thermals that raptors use to begin soaring and searching for prey.', start: raptorThermalStart, end: raptorThermalEnd, color: birdingPalette.midday
+            id: 'raptor-thermals',
+            label: 'Raptor thermals',
+            description: 'Late-morning warming creates thermals that raptors use to begin soaring and searching for prey.',
+            start: raptorThermalStart,
+            end: raptorThermalEnd,
+            color: birdingPalette.midday
         },
         {
-            id: 'evening-dust', label: 'Evening owl activity', description: 'Evening twilight and the first quiet stretch of night, when owls begin moving and calling.', start: eveningDustStart, end: eveningDustEnd, color: birdingPalette.evening
+            id: 'evening-dust',
+            label: 'Evening owls',
+            description: 'Evening twilight and the first quiet stretch of night, when owls begin moving and calling.',
+            start: eveningDustStart,
+            end: eveningDustEnd,
+            color: birdingPalette.evening
         }
     ];
 
@@ -210,21 +230,81 @@ function buildMoonSegment(date: Date, latitude: number, longitude: number): Time
 
 function getTwilightDefinition(id: string): { label: string; description: string; color: string } | null {
     const definitions: Record<string, { label: string; description: string; color: string }> = {
-        'day-start': { label: 'Night', description: 'Night before the solar-midnight division.', color: twilightPalette.night },
-        'midnight-start': { label: 'Midnight', description: 'A central night window around local solar midnight, sized in proportion to the night.', color: twilightPalette.night },
-        'midnight-end': { label: 'Night', description: 'The darkest part of the night after the solar-midnight division.', color: twilightPalette.night },
-        nightEnd: { label: 'Astronomical twilight', description: 'The faintest dawn glow; the Sun is 18 to 12 degrees below the horizon.', color: twilightPalette.astronomical },
-        nauticalDawn: { label: 'Nautical twilight', description: 'The horizon becomes readable and brighter stars begin to fade.', color: twilightPalette.nautical },
-        dawn: { label: 'Civil twilight', description: 'The Sun is between 6 degrees below the horizon and sunrise.', color: twilightPalette.civil },
-        sunrise: { label: 'Morning golden hour', description: 'Low-angle light from sunrise until the Sun reaches 6 degrees above the horizon; duration varies with latitude and season.', color: twilightPalette.dawn },
-        goldenHourEnd: { label: 'Morning daylight', description: 'Daylight after the morning golden hour and before the proportional midday window.', color: twilightPalette.morning },
-        'midday-start': { label: 'Midday', description: 'The central daylight window around solar noon, sized as a proportion of the day length.', color: twilightPalette.midday },
-        'midday-end': { label: 'Afternoon daylight', description: 'Daylight after the proportional midday window and before the evening golden hour.', color: twilightPalette.afternoon },
-        goldenHour: { label: 'Evening golden hour', description: 'Low-angle light from the Sun reaching 6 degrees above the horizon until sunset; duration varies with latitude and season.', color: twilightPalette.evening },
-        sunset: { label: 'Civil twilight', description: 'The post-sunset interval while the Sun is between sunset and 6 degrees below the horizon.', color: twilightPalette.civil },
-        dusk: { label: 'Nautical twilight', description: 'The horizon fades and the first stars become prominent.', color: twilightPalette.nautical },
-        nauticalDusk: { label: 'Astronomical twilight', description: 'The final fading light before astronomical night.', color: twilightPalette.astronomical },
-        night: { label: 'Night', description: 'Astronomical night, with the Sun more than 18 degrees below the horizon.', color: twilightPalette.night }
+        'day-start': {
+            label: 'Night',
+            description: 'Night before the solar-midnight division.',
+            color: twilightPalette.night
+        },
+        'midnight-start': {
+            label: 'Midnight',
+            description: 'A central night window around local solar midnight, sized in proportion to the night.',
+            color: twilightPalette.night
+        },
+        'midnight-end': {
+            label: 'Night',
+            description: 'The darkest part of the night after the solar-midnight division.',
+            color: twilightPalette.night
+        },
+        nightEnd: {
+            label: 'Astronomical twilight',
+            description: 'The faintest dawn glow; the Sun is 18 to 12 degrees below the horizon.',
+            color: twilightPalette.astronomical
+        },
+        nauticalDawn: {
+            label: 'Nautical twilight',
+            description: 'The horizon becomes readable and brighter stars begin to fade.',
+            color: twilightPalette.nautical
+        },
+        dawn: {
+            label: 'Civil twilight',
+            description: 'The Sun is between 6 degrees below the horizon and sunrise.',
+            color: twilightPalette.civil
+        },
+        sunrise: {
+            label: 'Morning golden hour',
+            description: 'Low-angle light from sunrise until the Sun reaches 6 degrees above the horizon; duration varies with latitude and season.',
+            color: twilightPalette.dawn
+        },
+        goldenHourEnd: {
+            label: 'Morning daylight',
+            description: 'Daylight after the morning golden hour and before the proportional midday window.',
+            color: twilightPalette.morning
+        },
+        'midday-start': {
+            label: 'Midday',
+            description: 'The central daylight window around solar noon, sized as a proportion of the day length.',
+            color: twilightPalette.midday
+        },
+        'midday-end': {
+            label: 'Afternoon daylight',
+            description: 'Daylight after the proportional midday window and before the evening golden hour.',
+            color: twilightPalette.afternoon
+        },
+        goldenHour: {
+            label: 'Evening golden hour',
+            description: 'Low-angle light from the Sun reaching 6 degrees above the horizon until sunset; duration varies with latitude and season.',
+            color: twilightPalette.evening
+        },
+        sunset: {
+            label: 'Civil twilight',
+            description: 'The post-sunset interval while the Sun is between sunset and 6 degrees below the horizon.',
+            color: twilightPalette.civil
+        },
+        dusk: {
+            label: 'Nautical twilight',
+            description: 'The horizon fades and the first stars become prominent.',
+            color: twilightPalette.nautical
+        },
+        nauticalDusk: {
+            label: 'Astronomical twilight',
+            description: 'The final fading light before astronomical night.',
+            color: twilightPalette.astronomical
+        },
+        night: {
+            label: 'Night',
+            description: 'Astronomical night, with the Sun more than 18 degrees below the horizon.',
+            color: twilightPalette.night
+        }
     };
 
     return definitions[id] ?? null;

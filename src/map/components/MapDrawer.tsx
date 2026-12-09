@@ -23,6 +23,10 @@ type MapDrawerProps = {
 }
 
 const drawerTransitionDuration = 380;
+const swipeStartDistance = 6;
+const swipeFlickWindow = 120;
+const swipeFlickDistance = 40;
+const swipeFlickVelocity = 0.5;
 
 export function MapDrawer({
     isOpen,
@@ -48,6 +52,7 @@ export function MapDrawer({
     const [isSettled, setIsSettled] = useState(false);
     const [panelHeight, setPanelHeight] = useState(() => clampHeight(height, minHeight));
     const hasBeenOpenedRef = useRef(isOpen);
+    const panelRef = useRef<HTMLDivElement>(null);
     const dragRef = useRef<{ pointerId: number; startY: number; startHeight: number } | null>(null);
 
     useEffect(() => {
@@ -110,6 +115,169 @@ export function MapDrawer({
         return () => cancelAnimationFrame(frameId);
     }, [height, isOpen, isRendered, minHeight]);
 
+    useEffect(() => {
+        const panel = panelRef.current;
+        if (!isOpen || !isRendered || !panel) {
+            return;
+        }
+
+        type Swipe = {
+            kind: 'touch' | 'pointer';
+            id: number;
+            startX: number;
+            startY: number;
+            offset: number;
+            active: boolean;
+            samples: { y: number; time: number }[];
+        };
+        let swipe: Swipe | null = null;
+        panel.style.removeProperty('--drawer-swipe-transform');
+
+        const resetSwipe = () => {
+            panel.classList.remove(styles.swiping);
+            panel.style.removeProperty('--drawer-swipe-transform');
+            swipe = null;
+        };
+
+        const beginSwipe = (kind: Swipe['kind'], id: number, x: number, y: number, time: number, target: EventTarget | null) => {
+            if (!(target instanceof Element)
+                || target.closest(`.${styles.dragHandle}, input, select, textarea, [contenteditable]:not([contenteditable="false"]), [role="slider"], [data-drawer-swipe-ignore]`)
+                || (kind === 'pointer' && target.closest('button, a, [role="button"]'))
+                || hasScrollableContentAbove(target, panel)) {
+                return;
+            }
+
+            swipe = { kind, id, startX: x, startY: y, offset: 0, active: false, samples: [{ y, time }] };
+        };
+
+        const moveSwipe = (x: number, y: number, time: number, event: Event) => {
+            if (!swipe) {
+                return;
+            }
+
+            const deltaX = x - swipe.startX;
+            const deltaY = y - swipe.startY;
+            if (!swipe.active) {
+                if (Math.abs(deltaX) > swipeStartDistance && Math.abs(deltaX) > Math.abs(deltaY)
+                    || deltaY < -swipeStartDistance) {
+                    swipe = null;
+                    return;
+                }
+                if (deltaY < swipeStartDistance || deltaY <= Math.abs(deltaX)) {
+                    return;
+                }
+                if (!event.cancelable) {
+                    swipe = null;
+                    return;
+                }
+
+                swipe.active = true;
+                panel.classList.add(styles.swiping);
+                if (swipe.kind === 'pointer') {
+                    panel.setPointerCapture(swipe.id);
+                }
+            }
+
+            event.preventDefault();
+            swipe.offset = Math.max(0, deltaY);
+            panel.style.setProperty('--drawer-swipe-transform', `translateY(${swipe.offset}px)`);
+            recordSwipeSample(swipe.samples, y, time);
+        };
+
+        const endSwipe = (y: number, time: number, cancelled: boolean) => {
+            if (!swipe) {
+                return;
+            }
+
+            const { active, offset, samples } = swipe;
+            recordSwipeSample(samples, y, time);
+            const first = samples[0];
+            const elapsed = time - first.time;
+            const flickDistance = y - first.y;
+            const isFlick = elapsed > 0 && flickDistance >= swipeFlickDistance && flickDistance / elapsed >= swipeFlickVelocity;
+            const dismissDistance = Math.max(80, Math.min(160, panel.clientHeight * 0.3));
+            swipe = null;
+            panel.classList.remove(styles.swiping);
+            if (!cancelled && active && (offset >= dismissDistance || isFlick)) {
+                onClose();
+            }
+            else {
+                panel.style.removeProperty('--drawer-swipe-transform');
+            }
+        };
+
+        const onTouchStart = (event: TouchEvent) => {
+            if (event.touches.length !== 1) {
+                resetSwipe();
+                return;
+            }
+            const touch = event.touches[0];
+            beginSwipe('touch', touch.identifier, touch.clientX, touch.clientY, event.timeStamp, event.target);
+        };
+        const onTouchMove = (event: TouchEvent) => {
+            if (swipe?.kind !== 'touch') {
+                return;
+            }
+            if (event.touches.length !== 1) {
+                resetSwipe();
+                return;
+            }
+            const touch = Array.from(event.touches).find((item) => item.identifier === swipe?.id);
+            if (touch) {
+                moveSwipe(touch.clientX, touch.clientY, event.timeStamp, event);
+            }
+        };
+        const onTouchEnd = (event: TouchEvent) => {
+            if (swipe?.kind !== 'touch') {
+                return;
+            }
+            const touch = Array.from(event.changedTouches).find((item) => item.identifier === swipe?.id);
+            if (touch) {
+                endSwipe(touch.clientY, event.timeStamp, event.type === 'touchcancel');
+            }
+        };
+        const onPointerDown = (event: PointerEvent) => {
+            if (event.pointerType !== 'touch' && event.isPrimary && event.button === 0) {
+                beginSwipe('pointer', event.pointerId, event.clientX, event.clientY, event.timeStamp, event.target);
+            }
+        };
+        const onPointerMove = (event: PointerEvent) => {
+            if (swipe?.kind === 'pointer' && swipe.id === event.pointerId) {
+                moveSwipe(event.clientX, event.clientY, event.timeStamp, event);
+            }
+        };
+        const onPointerEnd = (event: PointerEvent) => {
+            if (swipe?.kind === 'pointer' && swipe.id === event.pointerId) {
+                endSwipe(event.clientY, event.timeStamp, event.type !== 'pointerup');
+                if (panel.hasPointerCapture(event.pointerId)) {
+                    panel.releasePointerCapture(event.pointerId);
+                }
+            }
+        };
+
+        panel.addEventListener('touchstart', onTouchStart, { passive: true });
+        panel.addEventListener('touchmove', onTouchMove, { passive: false });
+        panel.addEventListener('touchend', onTouchEnd);
+        panel.addEventListener('touchcancel', onTouchEnd);
+        panel.addEventListener('pointerdown', onPointerDown);
+        window.addEventListener('pointermove', onPointerMove, true);
+        window.addEventListener('pointerup', onPointerEnd, true);
+        window.addEventListener('pointercancel', onPointerEnd, true);
+        panel.addEventListener('lostpointercapture', onPointerEnd);
+        return () => {
+            panel.removeEventListener('touchstart', onTouchStart);
+            panel.removeEventListener('touchmove', onTouchMove);
+            panel.removeEventListener('touchend', onTouchEnd);
+            panel.removeEventListener('touchcancel', onTouchEnd);
+            panel.removeEventListener('pointerdown', onPointerDown);
+            window.removeEventListener('pointermove', onPointerMove, true);
+            window.removeEventListener('pointerup', onPointerEnd, true);
+            window.removeEventListener('pointercancel', onPointerEnd, true);
+            panel.removeEventListener('lostpointercapture', onPointerEnd);
+            panel.classList.remove(styles.swiping);
+        };
+    }, [isOpen, isRendered, onClose]);
+
     const handlePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -127,15 +295,6 @@ export function MapDrawer({
         }
 
         const nextHeight = drag.startHeight + drag.startY - event.clientY;
-        if (nextHeight < minHeight) {
-            dragRef.current = null;
-            event.currentTarget.releasePointerCapture(event.pointerId);
-            setPanelHeight(drag.startHeight);
-            onHeightChange?.(drag.startHeight);
-            onClose();
-            return;
-        }
-
         const clampedHeight = clampHeight(nextHeight, minHeight);
         setPanelHeight(clampedHeight);
         onHeightChange?.(clampedHeight);
@@ -181,6 +340,7 @@ export function MapDrawer({
                 </div>
             )}
             <div
+                ref={panelRef}
                 className={`${styles.panel} ${showMapBoundsCue ? styles.boundsCuePanel : ''} ${isVisible ? styles.open : styles.closing} ${isSettled ? styles.settled : ''}`}
                 onTransitionEnd={handlePanelTransitionEnd}
                 onClick={(event) => event.stopPropagation()}
@@ -245,6 +405,23 @@ export function MapDrawer({
             </div>
         </div>
     );
+}
+
+function hasScrollableContentAbove(target: Element, panel: HTMLElement): boolean {
+    for (let element: Element | null = target; element && element !== panel; element = element.parentElement) {
+        if (element.scrollTop > 0 && element.scrollHeight > element.clientHeight
+            && /^(auto|scroll|overlay)$/.test(getComputedStyle(element).overflowY)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function recordSwipeSample(samples: { y: number; time: number }[], y: number, time: number): void {
+    samples.push({ y, time });
+    while (samples.length > 1 && time - samples[0].time > swipeFlickWindow) {
+        samples.shift();
+    }
 }
 
 function clampHeight(value: number, minHeight: number): number {

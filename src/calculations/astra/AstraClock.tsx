@@ -105,14 +105,18 @@ const TimelineClock = memo(function TimelineClock({ astronomy, currentMinutes, o
             <g className={styles.astraClockCenterContent} transform='translate(160 160)'>
                 <g className={styles.astraClockDateNavigation} role='button' tabIndex={0} aria-label='Previous day' onClick={() => shiftDate(-1)} onKeyDown={(event) => handleKeyboardActivation(event, () => shiftDate(-1))}>
                     <title>Previous day</title>
-                    <circle cx='-31.5' cy='-29' r='9' fill='transparent' />
-                    <ChevronLeft className={styles.astraClockDateNavigationIcon} x='-39.5' y='-37' width='16' height='16' aria-hidden='true' />
+                    <circle cx='-34' cy='-29' r='9' />
+                    <ChevronLeft className={styles.astraClockDateNavigationIcon} x='-41' y='-36' width='14' height='14' aria-hidden='true' />
                 </g>
-                <text className={styles.astraClockCenterDate} x='0' y='-24' textAnchor='middle'>{currentDate}</text>
+                <g className={styles.astraClockDateToday} role='button' tabIndex={0} aria-label='Go to today' onClick={() => onDateChange(formatDateInput(new Date()))} onKeyDown={(event) => handleKeyboardActivation(event, () => onDateChange(formatDateInput(new Date())))}>
+                    <title>Go to today</title>
+                    <rect x='-23' y='-39.5' width='46' height='21' rx='10.5' />
+                    <text className={styles.astraClockCenterDate} x='0' y='-29' textAnchor='middle' dominantBaseline='central'>{currentDate}</text>
+                </g>
                 <g className={styles.astraClockDateNavigation} role='button' tabIndex={0} aria-label='Next day' onClick={() => shiftDate(1)} onKeyDown={(event) => handleKeyboardActivation(event, () => shiftDate(1))}>
                     <title>Next day</title>
-                    <circle cx='31.5' cy='-29' r='9' fill='transparent' />
-                    <ChevronRight className={styles.astraClockDateNavigationIcon} x='23.5' y='-37' width='16' height='16' aria-hidden='true' />
+                    <circle cx='34' cy='-29' r='9' />
+                    <ChevronRight className={styles.astraClockDateNavigationIcon} x='27' y='-36' width='14' height='14' aria-hidden='true' />
                 </g>
                 {selectedSegment && <>
                     <text className={styles.astraClockCenterSegmentTime} x='-13.5' y='0' textAnchor='end' dominantBaseline='middle' fill={selectedSegment.color}>{formatTime(selectedSegment.start)}</text>

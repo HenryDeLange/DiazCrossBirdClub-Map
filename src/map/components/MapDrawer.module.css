@@ -4,11 +4,13 @@
 .mapCenterMarker svg { width: 1.5rem; height: 1.5rem; }
 .mapBoundsCue { --portal-inset: 0.75rem; --portal-start-inset: -0.75rem; position: absolute; inset: var(--portal-start-inset); z-index: 1; border-radius: 1rem; box-shadow: 0 0 0 100vmax var(--drawer-bg); opacity: 0; transition: opacity 380ms ease-in-out, inset 380ms ease-in-out; pointer-events: none; }
 .mapBoundsCueVisible { opacity: 1; inset: var(--portal-inset); animation: mapBoundsCueSequence 1.8s linear both; }
-@keyframes mapCenterMarkerSettle { 0% { opacity: 0; transform: scale(2); animation-timing-function: ease-out; } 36% { opacity: 1; transform: scale(1); } 54% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1); } }
+@keyframes mapCenterMarkerSettle { 0% { opacity: 0; transform: scale(2); filter: blur(4px); animation-timing-function: ease-out; } 36% { opacity: 1; transform: scale(1); filter: blur(0); } 54% { opacity: 1; transform: scale(1); filter: blur(0); } 100% { opacity: 0; transform: scale(1); filter: blur(0); } }
 @keyframes mapBoundsCueSequence { 0% { opacity: 1; inset: var(--portal-start-inset); animation-timing-function: ease-in-out; } 50% { opacity: 1; inset: var(--portal-inset); animation-timing-function: linear; } 64% { opacity: 1; inset: var(--portal-inset); animation-timing-function: linear; } 100% { opacity: 0; inset: var(--portal-inset); } }
 .panel { --drawer-inset: 0.5rem; position: relative; z-index: 2; width: min(100%, 70rem); border-radius: 1.1rem 1.1rem 0 0; background: var(--drawer-bg); box-shadow: 0 24px 60px var(--drawer-border); overflow: hidden; display: flex; flex-direction: column; border: 1px solid var(--drawer-border); transform: translateY(100%); opacity: 0; transition: transform 380ms cubic-bezier(0.32, 0.72, 0, 1), opacity 300ms ease-out; pointer-events: auto; }
 .panel.open { transition: transform var(--drawer-open-duration) cubic-bezier(0.42, 0, 1, 1), opacity var(--drawer-open-duration) ease-out; }
 .panel.open.boundsCuePanel { transition: transform var(--drawer-open-duration) cubic-bezier(0.42, 0, 1, 1); }
+.panel.open.settled { transform: var(--drawer-swipe-transform, none); transition: transform 220ms ease-out, opacity 300ms ease-out; }
+.panel.open.swiping { transform: var(--drawer-swipe-transform, none); transition: none; user-select: none; }
 .body { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; padding-inline: var(--drawer-inset); }
 .content { flex: 1 1 auto; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 0 0 1.1rem; box-sizing: border-box; }
 .backdropOpen { opacity: 1; transition: opacity 380ms ease-out; }

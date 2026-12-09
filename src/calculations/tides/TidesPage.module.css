@@ -8,7 +8,6 @@
     --tides-line: rgba(17, 17, 17, 0.18);
     --tides-soft-line: rgba(17, 17, 17, 0.09);
     --tides-selected: #e0e0e0;
-    --tides-shadow: rgba(0, 0, 0, 0.13);
     --date-location-line: var(--tides-line);
     --date-location-soft-line: var(--tides-soft-line);
     --date-location-surface: var(--tides-surface);
@@ -47,7 +46,6 @@
         --tides-line: rgba(244, 244, 244, 0.2);
         --tides-soft-line: rgba(244, 244, 244, 0.1);
         --tides-selected: #353535;
-        --tides-shadow: rgba(0, 0, 0, 0.38);
     }
 }
 
@@ -59,7 +57,6 @@
     --tides-line: rgba(244, 244, 244, 0.2);
     --tides-soft-line: rgba(244, 244, 244, 0.1);
     --tides-selected: #353535;
-    --tides-shadow: rgba(0, 0, 0, 0.38);
 }
 
 .tides-shell {
@@ -134,7 +131,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1.42fr) minmax(20rem, 0.78fr);
     align-items: start;
-    gap: 1rem;
+    gap: 0.6rem;
 }
 
 .tides-wave-column {
@@ -148,7 +145,6 @@
     border: 1px solid var(--tides-line);
     overflow: hidden;
     background: color-mix(in srgb, var(--tides-surface) 94%, transparent);
-    box-shadow: 0 14px 40px var(--tides-shadow);
 }
 
 .tides-current-panel {
@@ -158,7 +154,6 @@
     border: 1px solid var(--tides-line);
     overflow: hidden;
     background: color-mix(in srgb, var(--tides-surface) 94%, transparent);
-    box-shadow: 0 10px 28px var(--tides-shadow);
 }
 
 .tides-current-row,
@@ -636,7 +631,7 @@
 .tides-station-list {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 1rem;
+    gap: 0.6rem;
 }
 
 .tides-station-column {
@@ -651,7 +646,6 @@
     border: 1px solid var(--tides-line);
     overflow: hidden;
     background: color-mix(in srgb, var(--tides-surface) 94%, transparent);
-    box-shadow: 0 14px 40px var(--tides-shadow);
 }
 
 .tides-station-header {
