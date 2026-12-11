@@ -2,6 +2,8 @@ import type { Map as LeafletMap } from 'leaflet';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { INatConservationStatus } from '../../iNatTypes';
 import { getBufferedMapBounds, getINatObservationRequest } from './iNatObservationUrl';
+import { addGbifOccurrenceFilters } from './gbifOccurrenceFilters';
+import { fetchGbifTaxonDetails } from './gbifTaxonDetails';
 import { fetchINatSpeciesCounts } from './iNatSpeciesCounts';
 import { throttledFetchWithRetry } from './throttledFetch';
 import type { GbifSpecies, GbifSpeciesDetails } from './types';
@@ -221,6 +223,7 @@ function getGbifRequest(map: LeafletMap): GbifRequest {
         facetLimit: '10000',
         limit: '300'
     });
+    addGbifOccurrenceFilters(apiQuery);
     return {
         apiUrl: `https://api.gbif.org/v1/occurrence/search?${apiQuery.toString()}`
     };
@@ -287,46 +290,15 @@ async function fetchConservationStatuses(
 }
 
 async function fetchSpeciesDetails(speciesKey: number, signal: AbortSignal): Promise<GbifSpeciesDetails> {
-    const requestController = new AbortController();
-    const handleAbort = () => requestController.abort(signal.reason ?? new DOMException('The operation was aborted.', 'AbortError'));
-    const timeoutId = setTimeout(
-        () => requestController.abort(new DOMException('The GBIF species request timed out.', 'TimeoutError')),
-        20_000
-    );
-    if (signal.aborted) {
-        handleAbort();
-    } else {
-        signal.addEventListener('abort', handleAbort, { once: true });
+    const speciesData = await fetchGbifTaxonDetails(speciesKey, signal, 'high');
+    const scientificName = speciesData.canonicalName || speciesData.scientificName;
+    if (!scientificName) {
+        throw new Error(`GBIF species response did not include a name for ${speciesKey}`);
     }
-
-    try {
-        const response = await throttledFetchWithRetry(
-            `https://api.gbif.org/v1/species/${speciesKey}`,
-            { signal: requestController.signal },
-            'high'
-        );
-        if (!response.ok) {
-            throw new Error(`GBIF species request failed with status ${response.status}`);
-        }
-
-        const speciesData = await response.json() as {
-            canonicalName?: string;
-            scientificName?: string;
-            vernacularName?: string;
-        };
-        const scientificName = speciesData.canonicalName || speciesData.scientificName;
-        if (!scientificName) {
-            throw new Error(`GBIF species response did not include a name for ${speciesKey}`);
-        }
-
-        return {
-            commonName: speciesData.vernacularName || scientificName,
-            scientificName
-        };
-    } finally {
-        clearTimeout(timeoutId);
-        signal.removeEventListener('abort', handleAbort);
-    }
+    return {
+        commonName: speciesData.vernacularName || scientificName,
+        scientificName
+    };
 }
 
 function normalizeScientificName(name: string): string {

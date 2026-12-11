@@ -1,0 +1,55 @@
+const nonLivingSpecimenBases = [
+    'PRESERVED_SPECIMEN',
+    'FOSSIL_SPECIMEN',
+    'OBSERVATION',
+    'HUMAN_OBSERVATION',
+    'MACHINE_OBSERVATION',
+    'MATERIAL_SAMPLE',
+    'LITERATURE',
+    'MATERIAL_CITATION',
+    'OCCURRENCE',
+    'UNKNOWN'
+] as const;
+
+export type GbifOccurrenceStatus = {
+    basisOfRecord?: string;
+    qualityGrade?: string;
+    quality_grade?: string;
+    'http://unknown.org/captive_cultivated'?: string | boolean;
+}
+
+export function addGbifOccurrenceFilters(params: URLSearchParams): void {
+    for (const basis of nonLivingSpecimenBases) {
+        params.append('basisOfRecord', basis);
+    }
+}
+
+export function isEligibleGbifOccurrence(occurrence: GbifOccurrenceStatus): boolean {
+    if (occurrence.basisOfRecord?.trim().toUpperCase() === 'LIVING_SPECIMEN'
+        || (occurrence.qualityGrade ?? occurrence.quality_grade)?.trim().toLowerCase() === 'casual') {
+        return false;
+    }
+    const captive = occurrence['http://unknown.org/captive_cultivated'];
+    if (typeof captive === 'boolean') {
+        return !captive;
+    }
+    const value = captive?.trim().toLowerCase().replace(/[_\s-]+/g, ' ');
+    return !value || !['captive', 'cultivated', 'captive cultivated', 'true', 'yes', '1'].includes(value);
+}
+
+export function getGbifDatasetLabel(datasetName: string | undefined): string {
+    const name = datasetName?.trim();
+    if (!name) {
+        return 'Source not provided';
+    }
+    if (/^iNaturalist research[- ]grade observations$/i.test(name)) {
+        return 'iNaturalist';
+    }
+    if (/^Southern African Bird Atlas Project 2$/i.test(name)) {
+        return 'SABAP2';
+    }
+    if (/^Birda\s*[-\u2013\u2014]\s*Global Observation Dataset$/i.test(name)) {
+        return 'Birda';
+    }
+    return name;
+}

@@ -14,7 +14,9 @@ export function getTimelineSegmentIcon(segment: TimelineSegment, astronomy: Astr
         return Bird;
     }
 
-    return segment.label === 'Night' || segment.label === 'Midnight' ? MoonStar : Sun;
+    return segment.label === 'Early night' || segment.label === 'Midnight' || segment.label === 'Late night'
+        ? MoonStar
+        : Sun;
 }
 
 export function buildSkyEvents(astronomy: AstronomyData): SkyEvent[] {
@@ -22,7 +24,7 @@ export function buildSkyEvents(astronomy: AstronomyData): SkyEvent[] {
         const Icon = getTimelineSegmentIcon(segment, astronomy);
         return {
             id: `twilight-${segment.id}`,
-            label: getSkyEventLabel(segment),
+            label: segment.label,
             value: formatTime(segment.start),
             icon: <Icon width={16} height={16} aria-hidden='true' />,
             color: segment.color,
@@ -67,12 +69,4 @@ export function buildSkyEvents(astronomy: AstronomyData): SkyEvent[] {
     }));
 
     return [...twilightEvents, ...sunEvents, ...moonEvents].sort((first, second) => first.minutes - second.minutes);
-}
-
-function getSkyEventLabel(segment: TimelineSegment): string {
-    if (segment.id.startsWith('day-start-') || segment.id.startsWith('midnight-end-')) {
-        return 'Early night';
-    }
-
-    return segment.id.startsWith('night-') ? 'Late night' : segment.label;
 }

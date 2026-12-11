@@ -145,7 +145,8 @@ export default defineConfig({
                         // Cache per-species media searches so scrolling back does not repeat GBIF queries.
                         urlPattern: ({ url }) => url.origin === 'https://api.gbif.org'
                             && url.pathname === '/v1/occurrence/search'
-                            && url.searchParams.get('mediaType') === 'StillImage',
+                            && url.searchParams.get('mediaType') === 'StillImage'
+                            && url.searchParams.get('occurrenceStatus') === 'PRESENT',
                         handler: 'CacheFirst',
                         options: {
                             cacheName: 'gbif-occurrence-images',

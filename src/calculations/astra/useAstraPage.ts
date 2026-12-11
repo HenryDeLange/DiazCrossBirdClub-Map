@@ -21,13 +21,12 @@ export type AstraPageState = {
     selectedSegmentId: string | null;
     selectedMarkerId: string | null;
     skyEvents: SkyEvent[];
-    isCurrentTimeSelected: boolean;
-    isTimeAdjusted: boolean;
     onDateChange: (value: string) => void;
     onCoordinatesChange: (value: Coordinates) => void;
     onInputValidityChange: (value: boolean) => void;
     onSelectSegment: (segment: TimelineSegment) => void;
     onSelectMarker: (markerId: string) => void;
+    onClearSelection: () => void;
     onSelectEvent: (event: SkyEvent) => void;
     onTimeChange: (minutes: number) => void;
     onResetTime: () => void;
@@ -88,7 +87,6 @@ export function useAstraPage({ embedded = false, initialCoordinates, locationVie
         : allSegments.find((segment) => segment.id === selectedSegmentId) ?? null, [allSegments, selectedSegmentId]);
     const skyEvents = useMemo(() => astronomy ? buildSkyEvents(astronomy) : [], [astronomy]);
     const currentMinutes = minutesSinceMidnight(now);
-    const isCurrentTimeSelected = selectedMarkerId === 'current-time';
 
     const onDateChange = useCallback((value: string) => setDateValue(value), []);
     const onTimeChange = useCallback((minutes: number) => {
@@ -112,6 +110,10 @@ export function useAstraPage({ embedded = false, initialCoordinates, locationVie
     const onSelectMarker = useCallback((markerId: string) => {
         setSelectedSegmentId(null);
         setSelectedMarkerId((currentMarkerId) => currentMarkerId === markerId ? null : markerId);
+    }, []);
+    const onClearSelection = useCallback(() => {
+        setSelectedSegmentId(null);
+        setSelectedMarkerId(null);
     }, []);
     const onSelectEvent = useCallback((event: SkyEvent) => {
         if (event.segment) {
@@ -147,13 +149,12 @@ export function useAstraPage({ embedded = false, initialCoordinates, locationVie
         selectedSegmentId,
         selectedMarkerId,
         skyEvents,
-        isCurrentTimeSelected,
-        isTimeAdjusted,
         onDateChange,
         onCoordinatesChange,
         onInputValidityChange,
         onSelectSegment,
         onSelectMarker,
+        onClearSelection,
         onSelectEvent,
         onTimeChange,
         onResetTime,

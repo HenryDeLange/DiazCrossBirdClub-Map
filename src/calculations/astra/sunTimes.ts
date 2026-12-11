@@ -25,6 +25,7 @@ export type AstronomyData = {
 
 const twilightPalette = {
     night: 'var(--astra-night)',
+    midnight: 'var(--astra-midnight)',
     astronomical: '#38556b',
     nautical: '#4f8799',
     civil: '#6faeaa',
@@ -78,21 +79,21 @@ function buildTwilightSegments(date: Date, sunTimes: SunCalc.SunTimes): Timeline
     const middayStart = getDayPercentageBoundary(sunTimes.sunrise, sunTimes.solarNoon, sunTimes.sunset, -0.08);
     const middayEnd = getDayPercentageBoundary(sunTimes.sunrise, sunTimes.solarNoon, sunTimes.sunset, 0.08);
     const boundaries = [
-        ...(!midnightStartsBeforeDay ? [{ id: 'day-start', at: dayStart }] : []),
-        { id: 'midnight-start', at: midnightWindow?.start ?? null },
-        { id: 'midnight-end', at: midnightWindow?.end ?? null },
-        { id: 'nightEnd', at: sunTimes.nightEnd },
-        { id: 'nauticalDawn', at: sunTimes.nauticalDawn },
-        { id: 'dawn', at: sunTimes.dawn },
-        { id: 'sunrise', at: sunTimes.sunrise },
-        { id: 'goldenHourEnd', at: sunTimes.goldenHourEnd },
-        { id: 'midday-start', at: middayStart },
-        { id: 'midday-end', at: middayEnd },
-        { id: 'goldenHour', at: sunTimes.goldenHour },
-        { id: 'sunset', at: sunTimes.sunset },
-        { id: 'dusk', at: sunTimes.dusk },
-        { id: 'nauticalDusk', at: sunTimes.nauticalDusk },
-        { id: 'night', at: sunTimes.night },
+        ...(!midnightStartsBeforeDay ? [{ id: 'night-start', at: dayStart }] : []),
+        { id: 'night-mid', at: midnightWindow?.start ?? null },
+        { id: 'night-end', at: midnightWindow?.end ?? null },
+        { id: 'twilight-dawn-astronomical', at: sunTimes.nightEnd },
+        { id: 'twilight-dawn-nautical', at: sunTimes.nauticalDawn },
+        { id: 'twilight-dawn-civil', at: sunTimes.dawn },
+        { id: 'morning-golden-hour', at: sunTimes.sunrise },
+        { id: 'morning', at: sunTimes.goldenHourEnd },
+        { id: 'midday', at: middayStart },
+        { id: 'afternoon', at: middayEnd },
+        { id: 'evening-golden-hour', at: sunTimes.goldenHour },
+        { id: 'twilight-dusk-civil', at: sunTimes.sunset },
+        { id: 'twilight-dusk-nautical', at: sunTimes.dusk },
+        { id: 'twilight-dusk-astronomical', at: sunTimes.nauticalDusk },
+        { id: 'night-end', at: sunTimes.night },
         { id: 'day-end', at: timelineEnd }
     ]
         .filter((boundary): boundary is { id: string; at: Date } => isValidDate(boundary.at))
@@ -144,7 +145,7 @@ function buildBirdingSegments(date: Date, sunTimes: SunCalc.SunTimes): TimelineS
     const definitions = [
         {
             id: 'morning-call',
-            label: 'Early bird call',
+            label: 'Early bird calls',
             description: 'The dawn chorus and first feeding burst, often the most active period for songbirds.',
             start: morningCallStart,
             end: morningCallEnd,
@@ -153,7 +154,7 @@ function buildBirdingSegments(date: Date, sunTimes: SunCalc.SunTimes): TimelineS
         {
             id: 'morning-forage',
             label: 'Morning forage',
-            description: 'A focused feeding window as birds move between cover and food before the heat builds.',
+            description: 'A focused feeding window as birds move between cover to find food before the heat builds.',
             start: morningForageStart,
             end: morningForageEnd,
             color: birdingPalette.midMorning
@@ -161,7 +162,7 @@ function buildBirdingSegments(date: Date, sunTimes: SunCalc.SunTimes): TimelineS
         {
             id: 'raptor-thermals',
             label: 'Raptor thermals',
-            description: 'Late-morning warming creates thermals that raptors use to begin soaring and searching for prey.',
+            description: 'Late-morning warming creates thermals that raptors use to begin soaring.',
             start: raptorThermalStart,
             end: raptorThermalEnd,
             color: birdingPalette.midday
@@ -195,7 +196,7 @@ function buildMoonSegment(date: Date, latitude: number, longitude: number): Time
         return createSegment(
             'moonlight',
             'Moonlight',
-            'The Moon is above the horizon during this interval; nocturnal species may be easier to hear or observe.',
+            'The Moon is above the horizon. Nocturnal species may be easier to observe.',
             dayStart,
             dayEnd,
             '#8997a8'
@@ -220,7 +221,7 @@ function buildMoonSegment(date: Date, latitude: number, longitude: number): Time
     return createSegment(
         'moonlight',
         'Moonlight',
-        'The Moon is above the horizon during this interval; nocturnal species may be easier to hear or observe.',
+        'The Moon is above the horizon. Nocturnal species may be easier to observe.',
         start,
         end,
         '#8997a8',
@@ -230,83 +231,77 @@ function buildMoonSegment(date: Date, latitude: number, longitude: number): Time
 
 function getTwilightDefinition(id: string): { label: string; description: string; color: string } | null {
     const definitions: Record<string, { label: string; description: string; color: string }> = {
-        'day-start': {
-            label: 'Night',
-            description: 'Night before the solar-midnight division.',
+        'night-start': {
+            label: 'Early night',
+            description: 'The darkness of night has fallen, after sunset and before the solar-midnight.',
             color: twilightPalette.night
         },
-        'midnight-start': {
+        'night-mid': {
             label: 'Midnight',
-            description: 'A central night window around local solar midnight, sized in proportion to the night.',
+            description: 'The local solar midnight.',
+            color: twilightPalette.midnight
+        },
+        'night-end': {
+            label: 'Late night',
+            description: 'The darkest part of the night, after the solar midnight.',
             color: twilightPalette.night
         },
-        'midnight-end': {
-            label: 'Night',
-            description: 'The darkest part of the night after the solar-midnight division.',
-            color: twilightPalette.night
-        },
-        nightEnd: {
+        'twilight-dawn-astronomical': {
             label: 'Astronomical twilight',
-            description: 'The faintest dawn glow; the Sun is 18 to 12 degrees below the horizon.',
+            description: 'The faintest dawn glow is visible. The sun is still far below the horizon.',
             color: twilightPalette.astronomical
         },
-        nauticalDawn: {
+        'twilight-dawn-nautical': {
             label: 'Nautical twilight',
-            description: 'The horizon becomes readable and brighter stars begin to fade.',
+            description: 'The horizon becomes visible and brighter stars begin to fade.',
             color: twilightPalette.nautical
         },
-        dawn: {
+        'twilight-dawn-civil': {
             label: 'Civil twilight',
-            description: 'The Sun is between 6 degrees below the horizon and sunrise.',
+            description: 'The sun is just below the horizon before sunrise.',
             color: twilightPalette.civil
         },
-        sunrise: {
+        'morning-golden-hour': {
             label: 'Morning golden hour',
-            description: 'Low-angle light from sunrise until the Sun reaches 6 degrees above the horizon; duration varies with latitude and season.',
+            description: 'Low-angle light from the rising sun.',
             color: twilightPalette.dawn
         },
-        goldenHourEnd: {
-            label: 'Morning daylight',
-            description: 'Daylight after the morning golden hour and before the proportional midday window.',
+        'morning': {
+            label: 'Morning',
+            description: 'Daylight after sunrise and before the midday.',
             color: twilightPalette.morning
         },
-        'midday-start': {
+        'midday': {
             label: 'Midday',
-            description: 'The central daylight window around solar noon, sized as a proportion of the day length.',
+            description: 'The local solar middle of the day.',
             color: twilightPalette.midday
         },
-        'midday-end': {
-            label: 'Afternoon daylight',
-            description: 'Daylight after the proportional midday window and before the evening golden hour.',
+        'afternoon': {
+            label: 'Afternoon',
+            description: 'Daylight after midday and before sunset.',
             color: twilightPalette.afternoon
         },
-        goldenHour: {
+        'evening-golden-hour': {
             label: 'Evening golden hour',
-            description: 'Low-angle light from the Sun reaching 6 degrees above the horizon until sunset; duration varies with latitude and season.',
+            description: 'Low-angle light from the setting sun.',
             color: twilightPalette.evening
         },
-        sunset: {
+        'twilight-dusk-civil': {
             label: 'Civil twilight',
-            description: 'The post-sunset interval while the Sun is between sunset and 6 degrees below the horizon.',
+            description: 'The sun is just below the horizon after sunset.',
             color: twilightPalette.civil
         },
-        dusk: {
+        'twilight-dusk-nautical': {
             label: 'Nautical twilight',
             description: 'The horizon fades and the first stars become prominent.',
             color: twilightPalette.nautical
         },
-        nauticalDusk: {
+        'twilight-dusk-astronomical': {
             label: 'Astronomical twilight',
-            description: 'The final fading light before astronomical night.',
+            description: 'The faintest dusk glow is visible. The sun is already far below the horizon.',
             color: twilightPalette.astronomical
-        },
-        night: {
-            label: 'Night',
-            description: 'Astronomical night, with the Sun more than 18 degrees below the horizon.',
-            color: twilightPalette.night
         }
     };
-
     return definitions[id] ?? null;
 }
 

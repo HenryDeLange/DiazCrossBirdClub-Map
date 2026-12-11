@@ -14,16 +14,15 @@ type AstraDashboardProps = {
     selectedSegmentId: string | null;
     selectedMarkerId: string | null;
     skyEvents: SkyEvent[];
-    isCurrentTimeSelected: boolean;
-    isTimeAdjusted: boolean;
     onSelectSegment: (segment: TimelineSegment) => void;
     onSelectMarker: (markerId: string) => void;
+    onClearSelection: () => void;
     onSelectEvent: (event: SkyEvent) => void;
     onTimeChange: (minutes: number) => void;
     onResetTime: () => void;
 }
 
-export const AstraDashboard = memo(function AstraDashboard({ astronomy, now, currentMinutes, onDateChange, selectedSegment, selectedSegmentId, selectedMarkerId, skyEvents, isCurrentTimeSelected, isTimeAdjusted, onSelectSegment, onSelectMarker, onSelectEvent, onTimeChange, onResetTime }: Readonly<AstraDashboardProps>) {
+export const AstraDashboard = memo(function AstraDashboard({ astronomy, now, currentMinutes, onDateChange, selectedSegment, selectedSegmentId, selectedMarkerId, skyEvents, onSelectSegment, onSelectMarker, onClearSelection, onSelectEvent, onTimeChange, onResetTime }: Readonly<AstraDashboardProps>) {
     return (
         <section className={styles.astraDashboard}>
             {!astronomy ? (
@@ -38,16 +37,15 @@ export const AstraDashboard = memo(function AstraDashboard({ astronomy, now, cur
                         selectedSegment={selectedSegment}
                         selectedSegmentId={selectedSegmentId}
                         selectedMarkerId={selectedMarkerId}
-                        isCurrentTimeSelected={isCurrentTimeSelected}
-                        isTimeAdjusted={isTimeAdjusted}
                         onSelectSegment={onSelectSegment}
                         onSelectMarker={onSelectMarker}
+                        onClearSelection={onClearSelection}
                         onTimeChange={onTimeChange}
                         onResetTime={onResetTime}
                     />
                     <AstraDetailsPanel
                         astronomy={astronomy}
-                        now={now}
+                        currentMinutes={currentMinutes}
                         selectedSegment={selectedSegment}
                         selectedMarkerId={selectedMarkerId}
                         skyEvents={skyEvents}

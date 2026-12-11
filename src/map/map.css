@@ -26,6 +26,9 @@
     width: 100%;
 }
 
+.leaflet-container.gbif-hex-hover,
+.leaflet-container.gbif-hex-hover .leaflet-grab { cursor: pointer; }
+
 .leaflet-div-icon {
     background: transparent;
     border: none;

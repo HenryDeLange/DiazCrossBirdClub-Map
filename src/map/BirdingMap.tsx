@@ -14,12 +14,13 @@ import { LocateControl } from './controls/LocateControl';
 import { LocationsControl } from './controls/locations/LocationsControl';
 import type { AstronomyLocation } from './controls/locations/types';
 import { Logo } from './controls/logo/Logo';
+import { OccurrenceDrawer } from './controls/species/OccurrenceDrawer';
 import { SpeciesListControl } from './controls/species/SpeciesListControl';
 import { throttledFetchWithRetry } from './controls/species/throttledFetch';
 import type { ActiveSpeciesLayer, SpeciesLayerSelection } from './controls/species/types';
 import { TidesControl } from './controls/TidesControl';
 import { getInitialLayerState, type LayerState } from './layers/layerState';
-import { SpeciesOccurrenceLayer } from './layers/SpeciesOccurrenceLayer';
+import { SpeciesOccurrenceLayer, type SelectedOccurrenceHex } from './layers/SpeciesOccurrenceLayer';
 import { locationSources } from './locationSources';
 import type { LocationTabName } from './locationUtils';
 import { clearLocationPath, getInitialLocationKeys, resolveLocationSelection, setLocationPath } from './locationUtils';
@@ -27,7 +28,7 @@ import './map.css';
 import { MapEvents } from './MapEvents';
 import { MapLayers } from './MapLayers';
 
-type OpenDrawer = 'inat' | 'locations' | 'tides' | 'astra' | 'cache' | null;
+type OpenDrawer = 'inat' | 'locations' | 'tides' | 'astra' | 'cache' | 'occurrence' | null;
 type ActiveSpeciesLayerState = ActiveSpeciesLayer & {
     displayName: string;
     generation: number;
@@ -50,6 +51,7 @@ export default function BirdingMap() {
     const [tidesLocation, setTidesLocation] = useState<AstronomyLocation | null>(null);
     const [inatLocationName, setInatLocationName] = useState<string | null>(null);
     const [activeSpeciesLayer, setActiveSpeciesLayer] = useState<ActiveSpeciesLayerState | null>(null);
+    const [selectedHex, setSelectedHex] = useState<{ id: number; hex: SelectedOccurrenceHex; species: SpeciesLayerSelection & { gbifTaxonKey: number } } | null>(null);
     const [speciesLayerNotice, setSpeciesLayerNotice] = useState<{ message: string; type: 'loading' | 'error' } | null>(null);
     const [locationSearchQuery, setLocationSearchQuery] = useState(initialLocationSelection?.name ?? '');
     const [locationSearchVersion, setLocationSearchVersion] = useState(0);
@@ -64,6 +66,7 @@ export default function BirdingMap() {
     const drawerHistoryEntryRef = useRef(false);
     const speciesLayerMatchControllerRef = useRef<AbortController | null>(null);
     const speciesLayerGenerationRef = useRef(0);
+    const hexSelectionIdRef = useRef(0);
     const checkedSpeciesTileErrorsRef = useRef<Set<string>>(new Set());
     const { isDarkMode } = useTheme();
 
@@ -225,6 +228,36 @@ export default function BirdingMap() {
         speciesLayerMatchControllerRef.current = null;
         setActiveSpeciesLayer(null);
         setSpeciesLayerNotice(null);
+        if (openDrawerRef.current === 'occurrence') {
+            closeDrawer();
+        }
+    }, [closeDrawer]);
+
+    const handleHexSelect = useCallback((hex: SelectedOccurrenceHex) => {
+        if (!activeSpeciesLayer || openDrawerRef.current !== null) {
+            return;
+        }
+        hexSelectionIdRef.current += 1;
+        setSelectedHex({
+            id: hexSelectionIdRef.current,
+            hex,
+            species: {
+                gbifTaxonKey: activeSpeciesLayer.taxonKey,
+                scientificName: activeSpeciesLayer.scientificName,
+                displayName: activeSpeciesLayer.displayName
+            }
+        });
+        openNestedDrawer('occurrence');
+    }, [activeSpeciesLayer, openNestedDrawer]);
+
+    const handleHexLookupStatus = useCallback((status: 'loading' | 'done' | 'error') => {
+        if (status === 'loading') {
+            setSpeciesLayerNotice({ type: 'loading', message: 'Checking GBIF map cell...' });
+        } else if (status === 'error') {
+            setSpeciesLayerNotice({ type: 'error', message: 'The GBIF map cell could not be loaded. Check your connection and try again.' });
+        } else {
+            setSpeciesLayerNotice((current) => current?.message === 'Checking GBIF map cell...' ? null : current);
+        }
     }, []);
 
     const handleSpeciesLayerTileError = useCallback((generation: number, tileUrl: string) => {
@@ -513,6 +546,20 @@ export default function BirdingMap() {
                 height={clampedDrawerHeight}
                 onHeightChange={setDrawerHeight}
             />
+            {selectedHex && (
+                <OccurrenceDrawer
+                    key={selectedHex.id}
+                    hex={selectedHex.hex}
+                    species={selectedHex.species}
+                    isOpen={openDrawer === 'occurrence'}
+                    onClose={closeDrawer}
+                    height={clampedDrawerHeight}
+                    onHeightChange={setDrawerHeight}
+                    activeSpeciesLayer={activeSpeciesLayer}
+                    onShowSpeciesLayer={handleShowSpeciesLayer}
+                    onClearSpeciesLayer={handleClearSpeciesLayer}
+                />
+            )}
             <ZoomControl position='bottomright' />
             <LocateControl />
             <MapLayers
@@ -525,7 +572,10 @@ export default function BirdingMap() {
                 <SpeciesOccurrenceLayer
                     taxonKey={activeSpeciesLayer.taxonKey}
                     generation={activeSpeciesLayer.generation}
+                    enabled={openDrawer === null}
                     onTileError={handleSpeciesLayerTileError}
+                    onHexSelect={handleHexSelect}
+                    onHexLookupStatus={handleHexLookupStatus}
                 />
             )}
             <MapEvents />

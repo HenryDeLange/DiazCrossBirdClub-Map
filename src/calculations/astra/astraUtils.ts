@@ -1,6 +1,6 @@
 import { formatDateAndCoordinatesForClipboard, isValidDateInput, type Coordinates } from '../components/dateLocationUtils';
 import type { SkyEvent } from './astraTypes';
-import { formatTime, type AstronomyData, type TimelineSegment } from './sunTimes';
+import { formatTime, type AstronomyData } from './sunTimes';
 
 const MINUTES_PER_DAY = 1440;
 const MILLISECONDS_PER_DAY = 86400000;
@@ -55,10 +55,6 @@ export function isValidDate(value: Date | null | undefined): value is Date {
 
 export function getSolarMidnightMinutes(solarNoon: Date | null | undefined): number {
     return isValidDate(solarNoon) ? (minutesSinceMidnight(solarNoon) + 720) % MINUTES_PER_DAY : 0;
-}
-
-export function orderSegmentsForSelection(segments: TimelineSegment[], selectedSegmentId?: string | null): TimelineSegment[] {
-    return [...segments].sort((first, second) => Number(first.id === selectedSegmentId) - Number(second.id === selectedSegmentId));
 }
 
 export function formatCurrentDate(date: Date): string {
