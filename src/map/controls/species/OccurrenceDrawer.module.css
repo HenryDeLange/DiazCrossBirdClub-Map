@@ -12,10 +12,16 @@
 .metadata > div { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: 0.6rem; }
 .metadata dt { color: var(--drawer-muted); }
 .metadata dd { margin: 0; overflow-wrap: anywhere; }
-.gridCard { width: 100%; color: var(--drawer-text); cursor: pointer; font: inherit; }
-.gridCard:hover, .gridCard:focus-visible { border-color: var(--action-color); outline: none; }
+.gridCard { width: 100%; color: var(--drawer-text); cursor: pointer; font: inherit; container-type: inline-size; }
+.gridCardContent { display: flex; width: 100%; height: 100%; box-sizing: border-box; flex-direction: column; align-items: stretch; gap: 0.3rem; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: center; cursor: pointer; }
+.gridCard:hover, .gridCard:focus-within { border-color: var(--action-color); outline: none; }
+.gridCardContent:focus-visible { outline: none; }
 .gridCard img, .placeholder { display: grid; width: 100%; min-height: 10rem; aspect-ratio: 1 / 1; place-items: center; border-radius: 0.5rem; object-fit: cover; background: rgba(255, 255, 255, 0.08); }
 .placeholder { color: var(--drawer-muted); font-size: 0.8rem; overflow-wrap: anywhere; }
+.gridCardMeta { margin-top: auto; padding-bottom: 1.35rem; }
+.gridSource { position: absolute; right: 1.25rem; bottom: 0.5rem; left: 1.25rem; display: block; min-height: 1.25rem; box-sizing: border-box; margin: 0; text-align: center; }
+.cardActions { position: absolute; right: 0.1rem; bottom: 0.35rem; left: 0.1rem; z-index: 2; display: flex; align-items: center; justify-content: flex-start; pointer-events: none; }
+.cardActions > * { pointer-events: auto; }
 .note { margin: 0.75rem 0.25rem; color: var(--drawer-muted); font-size: 0.78rem; }
 .more { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.75rem; color: var(--drawer-muted); font-size: 0.85rem; }
 .more [role='status'] { min-height: 1px; width: 100%; text-align: center; }

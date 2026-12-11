@@ -4,9 +4,12 @@ import styles from './SpeciesMetadataIndicators.module.css';
 
 type SpeciesMetadataIndicatorsProps = {
     attribution?: string;
+    ariaLabel?: string;
+    containedInCard?: boolean;
+    compactTrigger?: boolean;
 }
 
-export function SpeciesMetadataIndicators({ attribution }: Readonly<SpeciesMetadataIndicatorsProps>) {
+export function SpeciesMetadataIndicators({ attribution, ariaLabel = 'Show image attribution', containedInCard = false, compactTrigger = false }: Readonly<SpeciesMetadataIndicatorsProps>) {
     const [isPopupOpen, setIsPopupOpen] = useState(false);
     const indicatorsRef = useRef<HTMLSpanElement | null>(null);
 
@@ -31,18 +34,18 @@ export function SpeciesMetadataIndicators({ attribution }: Readonly<SpeciesMetad
     }
 
     return (
-        <span ref={indicatorsRef} className={styles.indicators}>
+        <span ref={indicatorsRef} className={`${styles.indicators}${containedInCard ? ` ${styles.containedIndicators}` : ''}`}>
             <button
                 type='button'
-                className={styles.trigger}
-                aria-label='Show image attribution'
+                className={`${styles.trigger}${compactTrigger ? ` ${styles.compactTrigger}` : ''}`}
+                aria-label={ariaLabel}
                 aria-expanded={isPopupOpen}
                 onClick={() => setIsPopupOpen((current) => !current)}
             >
                 <Copyright className={styles.icon} aria-hidden='true' />
             </button>
-            {isPopupOpen && attribution && (
-                <span className={styles.popup} role='tooltip'>{attribution}</span>
+            {isPopupOpen && (
+                <span className={`${styles.popup}${containedInCard ? ` ${styles.containedPopup}` : ''}`} role='tooltip'>{attribution}</span>
             )}
         </span>
     );

@@ -1,4 +1,4 @@
-import { ArrowLeft, ExternalLink, Image, Images } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Image } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MapDrawer } from '../../components/MapDrawer';
 import drawerStyles from '../../components/MapDrawer.module.css';
@@ -8,6 +8,7 @@ import { parseOccurrenceImages, type GbifOccurrence } from './gbifOccurrenceImag
 import { getOccurrenceNames, getOccurrenceTaxonKey, needsOccurrenceTaxonNames, type GbifOccurrenceNameFields, type GbifTaxonNames } from './gbifOccurrenceNames';
 import { fetchGbifTaxonDetails } from './gbifTaxonDetails';
 import { SpeciesImageGallery } from './SpeciesImageGallery';
+import { SpeciesMetadataIndicators } from './SpeciesMetadataIndicators';
 import speciesStyles from './SpeciesListControl.module.css';
 import { throttledFetchWithRetry } from './throttledFetch';
 import type { ActiveSpeciesLayer, SpeciesImage, SpeciesLayerSelection } from './types';
@@ -266,7 +267,7 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
         }
         const keys = new Set(occurrences.flatMap((occurrence) => {
             const key = occurrence.datasetKey?.trim();
-            return !occurrence.datasetName?.trim() && key ? [key] : [];
+            return key ? [key] : [];
         }));
         for (const key of keys) {
             if (requestedDatasetsRef.current.has(key) || Object.hasOwn(datasetNames, key)) {
@@ -279,12 +280,13 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
                         throw new Error(`GBIF dataset request failed with status ${response.status}`);
                     }
                     const dataset = await response.json() as { title?: string };
-                    if (typeof dataset.title !== 'string' || !dataset.title.trim()) {
-                        throw new Error('GBIF dataset response did not contain a title.');
-                    }
-                    const title = dataset.title.trim();
+                    const title = typeof dataset.title === 'string' ? dataset.title.trim() : '';
                     if (!controller.signal.aborted) {
-                        setDatasetNames((current) => ({ ...current, [key]: title }));
+                        if (title) {
+                            setDatasetNames((current) => ({ ...current, [key]: title }));
+                        } else {
+                            setDatasetNames((current) => ({ ...current, [key]: null }));
+                        }
                     }
                 })
                 .catch((fetchError: unknown) => {
@@ -382,7 +384,7 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
         { scientificName: details?.taxon?.name, commonName: details?.taxon?.preferred_common_name }
     );
     const selectedSource = selected && getDatasetSource(selected, datasetNames);
-    const countLabel = totalCount === null ? '' : `${totalCount.toLocaleString()} GBIF ${totalCount === 1 ? 'record' : 'records'}`;
+    const countLabel = totalCount === null ? '' : `${totalCount.toLocaleString()} ${totalCount === 1 ? 'record' : 'records'}`;
     const failedTaxonKeys = new Set(occurrences.flatMap((occurrence) => {
         const key = getOccurrenceTaxonKey(occurrence);
         return key !== undefined && taxonNames[key] === null ? [key] : [];
@@ -440,7 +442,7 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
                     title={photosOnly ? 'Show all observations' : 'Show only observations with photos'}
                     onClick={togglePhotosOnly}
                 >
-                    {photosOnly ? <Images size={18} aria-hidden='true' /> : <Image size={18} aria-hidden='true' />}
+                    <Image size={18} aria-hidden='true' />
                 </button>
             ) : undefined}
             height={height}
@@ -517,21 +519,39 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
                             const taxonKey = getOccurrenceTaxonKey(occurrence);
                             const names = getOccurrenceNames(occurrence, taxonKey === undefined ? undefined : taxonNames[taxonKey], species);
                             const source = getDatasetSource(occurrence, datasetNames);
+                            const recordAttribution = getRecordAttribution(occurrence);
                             return (
-                                <button type='button' className={`${speciesStyles.card} ${styles.gridCard}`} aria-label={`View observation ${(index + 1).toLocaleString()} of ${countLabel}: ${names.displayName}`} onClick={() => { gridScrollTopRef.current = scrollRef.current?.scrollTop ?? 0; setSelectedIndex(index); setViewMode('single'); scrollRef.current?.scrollTo(0, 0); }}>
-                                    {image ? <img src={image.thumbnailUrl} alt='' loading='lazy' decoding='async' onError={(event) => {
-                                        if (event.currentTarget.src !== image.fullUrl) {
-                                            event.currentTarget.src = image.fullUrl;
-                                        } else {
-                                            event.currentTarget.alt = 'Image unavailable';
-                                        }
-                                    }} /> : <span className={styles.placeholder}>No image available</span>}
-                                    <strong className={speciesStyles.cardTitle}>{names.scientificName === names.displayName ? <i>{names.displayName}</i> : names.displayName}</strong>
-                                    <div className={speciesStyles.cardMeta}>
-                                        {names.scientificName && names.scientificName !== names.displayName && <div className={speciesStyles.cardScientificRow}><i className={speciesStyles.cardScientific}>{names.scientificName}</i></div>}
-                                        <span title={source.title}>{source.label}</span>
-                                    </div>
-                                </button>
+                                <article className={`${speciesStyles.card} ${styles.gridCard}`}>
+                                    <button
+                                        type='button'
+                                        className={styles.gridCardContent}
+                                        aria-label={`View observation ${(index + 1).toLocaleString()} of ${countLabel}: ${names.displayName}`}
+                                        onClick={() => { gridScrollTopRef.current = scrollRef.current?.scrollTop ?? 0; setSelectedIndex(index); setViewMode('single'); scrollRef.current?.scrollTo(0, 0); }}
+                                    >
+                                        {image ? <img src={image.thumbnailUrl} alt='' loading='lazy' decoding='async' onError={(event) => {
+                                            if (event.currentTarget.src !== image.fullUrl) {
+                                                event.currentTarget.src = image.fullUrl;
+                                            } else {
+                                                event.currentTarget.alt = 'Image unavailable';
+                                            }
+                                        }} /> : <span className={styles.placeholder}>No image available</span>}
+                                        <strong className={speciesStyles.cardTitle}>{names.scientificName === names.displayName ? <i>{names.displayName}</i> : names.displayName}</strong>
+                                        <div className={`${speciesStyles.cardMeta} ${styles.gridCardMeta}`}>
+                                            {names.scientificName && names.scientificName !== names.displayName && <div className={speciesStyles.cardScientificRow}><i className={speciesStyles.cardScientific}>{names.scientificName}</i></div>}
+                                            <span className={styles.gridSource} title={source.title}>{source.label}</span>
+                                        </div>
+                                    </button>
+                                    {recordAttribution && (
+                                        <div className={styles.cardActions}>
+                                            <SpeciesMetadataIndicators
+                                                attribution={recordAttribution}
+                                                ariaLabel='Show record copyright information'
+                                                containedInCard
+                                                compactTrigger
+                                            />
+                                        </div>
+                                    )}
+                                </article>
                             );
                         }}
                     />
@@ -559,6 +579,55 @@ function getDatasetSource(occurrence: Occurrence, names: Record<string, string |
         return { label: names[key] === null ? 'Source unavailable' : 'Loading source...' };
     }
     return { label: 'Source not provided' };
+}
+
+function getRecordAttribution(occurrence: Occurrence): string | undefined {
+    const licence = occurrence.license?.trim();
+    const rightsHolder = occurrence.rightsHolder?.trim();
+    const recordedBy = occurrence.recordedBy?.trim();
+    const licenseName = licence ? getRecordLicenseName(licence) : undefined;
+    const people: string[] = [];
+    const seenPeople = new Set<string>();
+    for (const person of [rightsHolder, recordedBy]) {
+        const normalized = person?.trim();
+        if (!normalized) {
+            continue;
+        }
+        const key = normalized.toLowerCase();
+        if (!seenPeople.has(key)) {
+            seenPeople.add(key);
+            people.push(normalized);
+        }
+    }
+    if (people.length === 0) {
+        return licenseName;
+    }
+    if (!licenseName) {
+        return people.join('\n');
+    }
+    const fields = people.map((person) => `${person} (${licenseName})`);
+    if (fields.length === 0) {
+        return undefined;
+    }
+    return fields.join('\n');
+}
+
+function getRecordLicenseName(license: string): string {
+    const value = license.trim();
+    try {
+        const url = new URL(value);
+        const creativeCommons = url.pathname.match(/\/licenses\/([^/]+)\/([^/]+)(?:\/|$)/i);
+        if (url.hostname.endsWith('creativecommons.org') && creativeCommons) {
+            return `CC ${creativeCommons[1].toUpperCase()} ${creativeCommons[2]}`;
+        }
+        const ccZero = url.pathname.match(/\/publicdomain\/zero\/([^/]+)(?:\/|$)/i);
+        if (url.hostname.endsWith('creativecommons.org') && ccZero) {
+            return `CC0 ${ccZero[1]}`;
+        }
+        return value.length <= 60 ? value : 'Custom licence';
+    } catch {
+        return value;
+    }
 }
 
 function getQuality(occurrence: Occurrence, details: INatDetails | null): string {

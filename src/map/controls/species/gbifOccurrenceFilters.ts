@@ -45,6 +45,10 @@ export function getGbifDatasetLabel(datasetName: string | undefined): string {
     if (/^iNaturalist research[- ]grade observations$/i.test(name)) {
         return 'iNaturalist';
     }
+    if (/^Observation\.org,?\s*Nature data from around the World$/i.test(name)
+        || /^Observation\.org$/i.test(name)) {
+        return 'Observation.org';
+    }
     if (/^Southern African Bird Atlas Project 2$/i.test(name)) {
         return 'SABAP2';
     }
