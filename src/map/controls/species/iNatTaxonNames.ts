@@ -3,6 +3,48 @@ import { throttledFetchWithRetry } from './throttledFetch';
 
 const maximumTaxaPerPage = 200;
 const localizedCommonNameCache = new Map<number, string>();
+const taxonDetailsCache = new Map<number, INatTaxonNames>();
+
+export type INatTaxonNames = {
+    scientificName: string;
+    commonName?: string;
+};
+
+export async function fetchINatTaxonNames(
+    taxonId: number,
+    signal: AbortSignal
+): Promise<INatTaxonNames> {
+    const cached = taxonDetailsCache.get(taxonId);
+    if (cached) {
+        return cached;
+    }
+
+    const response = await throttledFetchWithRetry(
+        `https://api.inaturalist.org/v1/taxa/${taxonId}`,
+        { signal },
+        'background'
+    );
+    if (!response.ok) {
+        throw new Error(`iNaturalist taxon request failed with status ${response.status}`);
+    }
+
+    const data = await response.json() as { results?: INatTaxon[] };
+    const taxon = data.results?.find((result) => result.id === taxonId) ?? data.results?.[0];
+    if (!taxon) {
+        throw new Error(`iNaturalist taxon response did not include a taxon for ${taxonId}`);
+    }
+    const scientificName = taxon.name?.trim();
+    if (!scientificName) {
+        throw new Error(`iNaturalist taxon response did not include a name for ${taxonId}`);
+    }
+
+    const names = {
+        scientificName,
+        commonName: taxon.preferred_common_name?.trim() || taxon.english_common_name?.trim() || undefined
+    };
+    taxonDetailsCache.set(taxonId, names);
+    return names;
+}
 
 export async function fetchINatLocalizedTaxonNames(taxonIds: readonly number[], signal: AbortSignal): Promise<Map<number, string>> {
     const uniqueTaxonIds = [...new Set(taxonIds)];

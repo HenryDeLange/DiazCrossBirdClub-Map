@@ -54,6 +54,13 @@
     font-size: 0.8rem;
 }
 
+.fallbackIcon {
+    width: 2.25rem;
+    height: 2.25rem;
+    color: var(--drawer-muted);
+    opacity: 0.28;
+}
+
 .conservationBadge {
     position: absolute;
     top: 0.35rem;

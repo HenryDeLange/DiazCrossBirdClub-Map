@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, ImageDown } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ImageDown, Tag } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SpeciesConservationIndicator } from './SpeciesConservationIndicator';
 import { SpeciesImageViewer } from './SpeciesImageViewer';
@@ -102,7 +102,9 @@ export function SpeciesImageGallery({
                             <SpeciesConservationIndicator status={conservationStatus} />
                         </div>
                         {failedThumbnails.has(selectedImage.id) ? (
-                            <div className={styles.failedThumbnail}>Image unavailable</div>
+                            <div className={styles.failedThumbnail} aria-label='No image available'>
+                                <Tag className={styles.fallbackIcon} aria-hidden='true' />
+                            </div>
                         ) : (
                             <button
                                 ref={thumbnailButtonRef}
@@ -167,7 +169,11 @@ export function SpeciesImageGallery({
                     <div className={styles.placeholder}>
                         {loading ? (
                             <ImageDown className={styles.loadingIcon} aria-label='Loading images' />
-                        ) : error ? 'Images unavailable' : 'No image available'}
+                        ) : error ? (
+                            <Tag className={styles.fallbackIcon} aria-label='Images unavailable' />
+                        ) : (
+                            <Tag className={styles.fallbackIcon} aria-label='No image available' />
+                        )}
                     </div>
                 )}
             </div>

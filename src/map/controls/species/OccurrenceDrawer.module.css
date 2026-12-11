@@ -3,23 +3,41 @@
 .filterButton[aria-pressed='true'] { border-color: var(--action-color) !important; background: var(--drawer-card); color: var(--action-color); }
 .detailTitle { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
 .detailTitle button { flex: 0 0 auto; border-color: transparent !important; }
-.detailTitle span { min-width: 0; overflow-wrap: anywhere; }
-.single { display: grid; grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); gap: 1rem; padding: 0.25rem; }
-.singlePhoto { min-width: 0; }
+.detailNames { display: flex; min-width: 0; flex-direction: column; line-height: 1.15; }
+.detailCommonName { min-width: 0; overflow-wrap: anywhere; }
+.detailScientificName { margin-top: 0.12rem; color: var(--drawer-muted); font-size: 0.78rem; overflow-wrap: anywhere; }
+.single { display: grid; grid-template-columns: minmax(16rem, 32rem) minmax(12rem, 1fr); gap: 1rem; padding: 0.25rem; }
+.singlePhoto { min-width: 16rem; }
+.singleCopyright { display: flex; align-items: flex-start; gap: 0.35rem; margin: 0.45rem 0.15rem 0; color: var(--drawer-muted); font-size: 0.72rem; line-height: 1.35; overflow-wrap: anywhere; }
+.singleCopyright svg { width: 0.85rem; height: 0.85rem; flex: 0 0 auto; }
+.singleCopyright i { min-width: 0; white-space: pre-line; }
 .details { min-width: 0; color: var(--drawer-text); }
-.scientific { margin: 0 0 0.85rem; color: var(--drawer-muted); }
-.metadata { display: grid; gap: 0.45rem; margin: 0; font-size: 0.88rem; }
-.metadata > div { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: 0.6rem; }
-.metadata dt { color: var(--drawer-muted); }
-.metadata dd { margin: 0; overflow-wrap: anywhere; }
+.metadata { display: grid; gap: 0.55rem; margin: 0.15rem 0 0; font-size: 0.88rem; }
+.metadataRow { display: grid; grid-template-columns: 1.2rem minmax(0, 1fr); align-items: center; gap: 0.6rem; }
+.metadata dt { display: flex; align-items: center; align-self: center; min-height: 1.2rem; color: var(--drawer-muted); }
+.metadataIcon { width: 1rem; height: 1rem; color: var(--drawer-text); }
+.metadata dd { margin: 0; line-height: 1.2rem; overflow-wrap: anywhere; }
+.dateTime { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; }
+.dateValue { display: inline-flex; align-items: center; white-space: nowrap; }
+.timeValue { display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; }
+.inlineTimeIcon { width: 1rem; height: 1rem; flex: 0 0 auto; color: var(--drawer-text); }
 .gridCard { width: 100%; color: var(--drawer-text); cursor: pointer; font: inherit; container-type: inline-size; }
-.gridCardContent { display: flex; width: 100%; height: 100%; box-sizing: border-box; flex-direction: column; align-items: stretch; gap: 0.3rem; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: center; cursor: pointer; }
+.gridCardContent { display: flex; width: 100%; height: 100%; box-sizing: border-box; flex-direction: column; align-items: stretch; gap: 0.3rem; padding: 0 0 1.35rem; border: 0; background: transparent; color: inherit; font: inherit; text-align: center; cursor: pointer; }
 .gridCard:hover, .gridCard:focus-within { border-color: var(--action-color); outline: none; }
 .gridCardContent:focus-visible { outline: none; }
 .gridCard img, .placeholder { display: grid; width: 100%; min-height: 10rem; aspect-ratio: 1 / 1; place-items: center; border-radius: 0.5rem; object-fit: cover; background: rgba(255, 255, 255, 0.08); }
 .placeholder { color: var(--drawer-muted); font-size: 0.8rem; overflow-wrap: anywhere; }
-.gridCardMeta { margin-top: auto; padding-bottom: 1.35rem; }
-.gridSource { position: absolute; right: 1.25rem; bottom: 0.5rem; left: 1.25rem; display: block; min-height: 1.25rem; box-sizing: border-box; margin: 0; text-align: center; }
+.placeholderIcon { width: 2.25rem; height: 2.25rem; color: var(--drawer-muted); opacity: 0.28; }
+.gridImageFrame { position: relative; display: block; width: 100%; min-height: 10rem; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 0.5rem; }
+.gridImageFrame img { display: block; height: 100%; min-height: 0; object-fit: cover; }
+.imageLoading { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(12, 14, 16, 0.28); color: #fff; pointer-events: none; }
+.loadingIcon { width: 1.8rem; height: 1.8rem; filter: drop-shadow(0 1px 3px #000); animation: imageLoadingPulse 1s ease-in-out infinite alternate; }
+@keyframes imageLoadingPulse {
+    from { transform: translateY(0); }
+    to { transform: translateY(-0.15rem); }
+}
+.gridCardMeta { margin: 0.05rem 0 0; }
+.gridSource { position: absolute; right: 0.5rem; bottom: 0.25rem; left: auto; display: block; min-height: 1.25rem; box-sizing: border-box; margin: 0; color: var(--drawer-muted); font-size: 0.85rem; text-align: center; }
 .cardActions { position: absolute; right: 0.1rem; bottom: 0.35rem; left: 0.1rem; z-index: 2; display: flex; align-items: center; justify-content: flex-start; pointer-events: none; }
 .cardActions > * { pointer-events: auto; }
 .note { margin: 0.75rem 0.25rem; color: var(--drawer-muted); font-size: 0.78rem; }
@@ -28,5 +46,5 @@
 .more button, .content [role='alert'] button { width: auto; padding: 0 0.6rem; }
 @media (max-width: 600px) {
     .single { grid-template-columns: minmax(0, 1fr); }
-    .singlePhoto { width: min(100%, 22rem); margin-inline: auto; }
+    .singlePhoto { width: min(100%, 32rem); min-width: 0; margin-inline: auto; }
 }

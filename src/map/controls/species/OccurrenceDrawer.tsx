@@ -1,4 +1,4 @@
-import { ArrowLeft, ExternalLink, Image } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Clock3, Copyright, Database, ExternalLink, Image, ImageDown, MapPin, Tag, User } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MapDrawer } from '../../components/MapDrawer';
 import drawerStyles from '../../components/MapDrawer.module.css';
@@ -7,6 +7,7 @@ import { addGbifOccurrenceFilters, getGbifDatasetLabel, isEligibleGbifOccurrence
 import { parseOccurrenceImages, type GbifOccurrence } from './gbifOccurrenceImages';
 import { getOccurrenceNames, getOccurrenceTaxonKey, needsOccurrenceTaxonNames, type GbifOccurrenceNameFields, type GbifTaxonNames } from './gbifOccurrenceNames';
 import { fetchGbifTaxonDetails } from './gbifTaxonDetails';
+import { fetchINatTaxonNames, type INatTaxonNames } from './iNatTaxonNames';
 import { SpeciesImageGallery } from './SpeciesImageGallery';
 import { SpeciesMetadataIndicators } from './SpeciesMetadataIndicators';
 import speciesStyles from './SpeciesListControl.module.css';
@@ -18,9 +19,12 @@ import styles from './OccurrenceDrawer.module.css';
 type Occurrence = GbifOccurrence & GbifOccurrenceNameFields & {
     key: number;
     eventDate?: string;
+    verbatimEventDate?: string;
+    eventTime?: string;
     recordedBy?: string;
     references?: string;
     occurrenceID?: string;
+    taxonID?: string | number;
     datasetKey?: string;
     datasetName?: string;
     identificationVerificationStatus?: string;
@@ -68,15 +72,17 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
     const [photosOnly, setPhotosOnly] = useState(false);
     const [selectedIndex, setSelectedIndex] = useState(0);
     const [viewMode, setViewMode] = useState<'single' | 'grid'>('grid');
-    const [selectedImage, setSelectedImage] = useState<SpeciesImage | null>(null);
     const [inatDetails, setINatDetails] = useState<{ key: number; details: INatDetails | null; error: boolean } | null>(null);
     const [datasetNames, setDatasetNames] = useState<Record<string, string | null>>({});
     const [taxonNames, setTaxonNames] = useState<Record<number, GbifTaxonNames | null>>({});
+    const [inatTaxonNames, setINatTaxonNames] = useState<Record<number, INatTaxonNames | null>>({});
     const requestRef = useRef<AbortController | null>(null);
     const datasetControllerRef = useRef<AbortController | null>(null);
     const requestedDatasetsRef = useRef(new Set<string>());
     const taxonControllerRef = useRef<AbortController | null>(null);
     const requestedTaxaRef = useRef(new Set<number>());
+    const inatTaxonControllerRef = useRef<AbortController | null>(null);
+    const requestedINatTaxaRef = useRef(new Set<number>());
     const taxonQueueRef = useRef<number[]>([]);
     const taxonWorkersRef = useRef(0);
     const loadingRef = useRef(false);
@@ -87,8 +93,6 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
     const currentIndex = Math.min(selectedIndex, Math.max(0, occurrences.length - 1));
     const selected = occurrences[currentIndex];
     const images = useMemo(() => selected ? parseOccurrenceImages([selected]) : [], [selected]);
-    const imageCredits = (images.find((image) => image.id === selectedImage?.id) ?? images[0])?.credits;
-    const handleSelectedImageChange = useCallback((image: SpeciesImage | null) => setSelectedImage(image), []);
     const limited = rawOffset >= maximumOffset && !endOfRecords;
     const hasMore = !endOfRecords && !limited;
 
@@ -244,6 +248,20 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
     }, [isOpen]);
 
     useEffect(() => {
+        if (!isOpen) {
+            return;
+        }
+        const controller = new AbortController();
+        const requestedTaxa = requestedINatTaxaRef.current;
+        inatTaxonControllerRef.current = controller;
+        return () => {
+            controller.abort();
+            inatTaxonControllerRef.current = null;
+            requestedTaxa.clear();
+        };
+    }, [isOpen]);
+
+    useEffect(() => {
         const controller = taxonControllerRef.current;
         if (!isOpen || !controller) {
             return;
@@ -297,6 +315,33 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
                 });
         }
     }, [datasetNames, isOpen, occurrences]);
+
+    useEffect(() => {
+        const controller = inatTaxonControllerRef.current;
+        if (!isOpen || !controller) {
+            return;
+        }
+        for (const occurrence of occurrences) {
+            const taxonId = getOccurrenceINatTaxonId(occurrence);
+            if (taxonId === undefined || requestedINatTaxaRef.current.has(taxonId)
+                || Object.hasOwn(inatTaxonNames, taxonId)) {
+                continue;
+            }
+            requestedINatTaxaRef.current.add(taxonId);
+            void fetchINatTaxonNames(taxonId, controller.signal)
+                .then((names) => {
+                    if (!controller.signal.aborted) {
+                        setINatTaxonNames((current) => ({ ...current, [taxonId]: names }));
+                    }
+                })
+                .catch((fetchError: unknown) => {
+                    if (!controller.signal.aborted) {
+                        console.error(`Error fetching iNaturalist taxon ${taxonId}:`, fetchError);
+                        setINatTaxonNames((current) => ({ ...current, [taxonId]: null }));
+                    }
+                });
+        }
+    }, [inatTaxonNames, isOpen, occurrences]);
 
     useEffect(() => {
         const sentinel = sentinelRef.current;
@@ -377,27 +422,48 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
 
     const details = selected && inatDetails?.key === selected.key ? inatDetails.details : null;
     const selectedTaxonKey = selected && getOccurrenceTaxonKey(selected);
+    const selectedINatTaxonId = selected && getOccurrenceINatTaxonId(selected);
     const selectedNames = selected && getOccurrenceNames(
         selected,
         selectedTaxonKey === undefined ? undefined : taxonNames[selectedTaxonKey],
         species,
-        { scientificName: details?.taxon?.name, commonName: details?.taxon?.preferred_common_name }
+        getPreferredOccurrenceTaxonNames(
+            selectedINatTaxonId === undefined ? undefined : inatTaxonNames[selectedINatTaxonId],
+            details?.taxon
+        )
     );
     const selectedSource = selected && getDatasetSource(selected, datasetNames);
+    const selectedDateTime = selected ? getGbifDateTime(selected) : {};
+    const selectedLocationDetail = selected ? getGbifLocationDetail(selected) : undefined;
+    const selectedRecordAttribution = selected ? getRecordAttribution(selected) : undefined;
     const countLabel = totalCount === null ? '' : `${totalCount.toLocaleString()} ${totalCount === 1 ? 'record' : 'records'}`;
     const failedTaxonKeys = new Set(occurrences.flatMap((occurrence) => {
         const key = getOccurrenceTaxonKey(occurrence);
         return key !== undefined && taxonNames[key] === null ? [key] : [];
+    }));
+    const failedINatTaxonIds = new Set(occurrences.flatMap((occurrence) => {
+        const taxonId = getOccurrenceINatTaxonId(occurrence);
+        return taxonId !== undefined && inatTaxonNames[taxonId] === null ? [taxonId] : [];
     }));
 
     const retryTaxonNames = () => {
         for (const key of failedTaxonKeys) {
             requestedTaxaRef.current.delete(key);
         }
+        for (const taxonId of failedINatTaxonIds) {
+            requestedINatTaxaRef.current.delete(taxonId);
+        }
         setTaxonNames((current) => {
             const next = { ...current };
             for (const key of failedTaxonKeys) {
                 delete next[key];
+            }
+            return next;
+        });
+        setINatTaxonNames((current) => {
+            const next = { ...current };
+            for (const taxonId of failedINatTaxonIds) {
+                delete next[taxonId];
             }
             return next;
         });
@@ -427,7 +493,12 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
             title={viewMode === 'single' && selected ? (
                 <div className={styles.detailTitle}>
                     <button type='button' className='drawer-header-action' aria-label='Back to observation grid' title='Back to observation grid' onClick={() => setViewMode('grid')}><ArrowLeft size={18} aria-hidden='true' /></button>
-                    <span>{selectedNames?.displayName}</span>
+                    <div className={styles.detailNames}>
+                        <span className={styles.detailCommonName}>{selectedNames?.displayName}</span>
+                        {selectedNames?.scientificName && selectedNames.scientificName !== selectedNames.displayName && (
+                            <i className={styles.detailScientificName}>{selectedNames.scientificName}</i>
+                        )}
+                    </div>
                 </div>
             ) : <div className={speciesStyles.drawerTitle}>GBIF Observations {totalCount !== null && <span className={speciesStyles.speciesCount} title='GBIF total before client-side exclusions'>{countLabel}</span>}</div>}
             topbarAction={selected && viewMode === 'single' ? (
@@ -449,7 +520,7 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
             onHeightChange={onHeightChange}
         >
             <div className={`${drawerStyles.content} ${styles.content}`} ref={scrollRef} data-species-scroll-root>
-                {failedTaxonKeys.size > 0 && (
+                {(failedTaxonKeys.size > 0 || failedINatTaxonIds.size > 0) && (
                     <p className={styles.note} role='status'>
                         Some taxon names could not be loaded. <button type='button' className='drawer-header-action' onClick={retryTaxonNames}>Retry</button>
                     </p>
@@ -474,30 +545,52 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
                                 activeSpeciesLayer={activeSpeciesLayer}
                                 onShowSpeciesLayer={onShowSpeciesLayer}
                                 onClearSpeciesLayer={onClearSpeciesLayer}
-                                onSelectedImageChange={handleSelectedImageChange}
                             />
+                            {selectedRecordAttribution && (
+                                <div className={styles.singleCopyright}>
+                                    <Copyright aria-hidden='true' />
+                                    <i>{selectedRecordAttribution}</i>
+                                </div>
+                            )}
                         </div>
                         <div className={styles.details}>
-                            {selectedNames?.scientificName && selectedNames.scientificName !== selectedNames.displayName && <p className={styles.scientific}><i>{selectedNames.scientificName}</i></p>}
                             <dl className={styles.metadata}>
-                                {selected.eventDate && <div><dt>Observed</dt><dd>{selected.eventDate.split('T')[0]}</dd></div>}
-                                {selected.recordedBy && <div><dt>Observer</dt><dd>{selected.recordedBy}</dd></div>}
-                                <div><dt>Source</dt><dd title={selectedSource?.title}>{selectedSource?.label}</dd></div>
-                                {selected.verbatimLocality && <div><dt>Verbatim locality</dt><dd>{selected.verbatimLocality}</dd></div>}
-                                {selected.locality && selected.locality !== selected.verbatimLocality && <div><dt>Locality</dt><dd>{selected.locality}</dd></div>}
-                                {selected.municipality && <div><dt>Municipality</dt><dd>{selected.municipality}</dd></div>}
-                                {selected.county && <div><dt>County</dt><dd>{selected.county}</dd></div>}
-                                {selected.stateProvince && <div><dt>Province</dt><dd>{selected.stateProvince}</dd></div>}
-                                {selected.country && <div><dt>Country</dt><dd>{selected.country}</dd></div>}
-                                {typeof selected.coordinateUncertaintyInMeters === 'number' && <div><dt>Location uncertainty</dt><dd>{selected.coordinateUncertaintyInMeters.toLocaleString()} m</dd></div>}
-                                <div><dt>Quality</dt><dd>{getQuality(selected, details)}</dd></div>
-                                {selected.identificationQualifier && <div><dt>Identification</dt><dd>{selected.identificationQualifier}</dd></div>}
-                                {selected.rightsHolder && <div><dt>Record rights holder</dt><dd>{selected.rightsHolder}</dd></div>}
-                                {selected.rights && <div><dt>Record rights</dt><dd>{selected.rights}</dd></div>}
-                                {selected.license && <div><dt>Record license</dt><dd>{selected.license}</dd></div>}
-                                {imageCredits?.creator && <div><dt>Photo creator</dt><dd>{imageCredits.creator}</dd></div>}
-                                {imageCredits?.rightsHolder && <div><dt>Photo rights holder</dt><dd>{imageCredits.rightsHolder}</dd></div>}
-                                {imageCredits?.license && <div><dt>Photo license</dt><dd>{imageCredits.license}</dd></div>}
+                                {(selectedDateTime.date || selectedDateTime.time) && (
+                                    <div className={styles.metadataRow}>
+                                        {selectedDateTime.date ? (
+                                            <dt title='Observed date'><CalendarDays className={styles.metadataIcon} aria-label='Observed date' /></dt>
+                                        ) : (
+                                            <dt title='Observed time'><Clock3 className={styles.metadataIcon} aria-label='Observed time' /></dt>
+                                        )}
+                                        <dd className={styles.dateTime}>
+                                            {selectedDateTime.date && <span className={styles.dateValue}>{selectedDateTime.date}</span>}
+                                            {selectedDateTime.time && (
+                                                <span className={styles.timeValue}>
+                                                    {selectedDateTime.date && <Clock3 className={styles.inlineTimeIcon} aria-label='Observed time' />}
+                                                    {selectedDateTime.time}
+                                                </span>
+                                            )}
+                                        </dd>
+                                    </div>
+                                )}
+                                {selected.recordedBy && (
+                                    <div className={styles.metadataRow}>
+                                        <dt title='Observer'><User className={styles.metadataIcon} aria-label='Observer' /></dt>
+                                        <dd>{selected.recordedBy}</dd>
+                                    </div>
+                                )}
+                                {selectedLocationDetail && (
+                                    <div className={styles.metadataRow}>
+                                        <dt title='Locality'><MapPin className={styles.metadataIcon} aria-label='Locality' /></dt>
+                                        <dd>{selectedLocationDetail}</dd>
+                                    </div>
+                                )}
+                                {selectedSource && (
+                                    <div className={styles.metadataRow}>
+                                        <dt title='Dataset'><Database className={styles.metadataIcon} aria-label='Dataset' /></dt>
+                                        <dd title={selectedSource.title}>{selectedSource.label}</dd>
+                                    </div>
+                                )}
                             </dl>
                             {inatDetails?.key === selected.key && inatDetails.error && <p className={styles.note} role='status'>iNaturalist details unavailable; showing GBIF data.</p>}
                         </div>
@@ -517,7 +610,13 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
                         renderItem={(occurrence, index) => {
                             const image = parseOccurrenceImages([occurrence])[0];
                             const taxonKey = getOccurrenceTaxonKey(occurrence);
-                            const names = getOccurrenceNames(occurrence, taxonKey === undefined ? undefined : taxonNames[taxonKey], species);
+                            const inatTaxonId = getOccurrenceINatTaxonId(occurrence);
+                            const names = getOccurrenceNames(
+                                occurrence,
+                                taxonKey === undefined ? undefined : taxonNames[taxonKey],
+                                species,
+                                inatTaxonId === undefined ? undefined : inatTaxonNames[inatTaxonId] ?? undefined
+                            );
                             const source = getDatasetSource(occurrence, datasetNames);
                             const recordAttribution = getRecordAttribution(occurrence);
                             return (
@@ -528,19 +627,13 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
                                         aria-label={`View observation ${(index + 1).toLocaleString()} of ${countLabel}: ${names.displayName}`}
                                         onClick={() => { gridScrollTopRef.current = scrollRef.current?.scrollTop ?? 0; setSelectedIndex(index); setViewMode('single'); scrollRef.current?.scrollTo(0, 0); }}
                                     >
-                                        {image ? <img src={image.thumbnailUrl} alt='' loading='lazy' decoding='async' onError={(event) => {
-                                            if (event.currentTarget.src !== image.fullUrl) {
-                                                event.currentTarget.src = image.fullUrl;
-                                            } else {
-                                                event.currentTarget.alt = 'Image unavailable';
-                                            }
-                                        }} /> : <span className={styles.placeholder}>No image available</span>}
+                                        <OccurrenceGridImage key={image?.id ?? `missing-${occurrence.key}`} image={image} />
                                         <strong className={speciesStyles.cardTitle}>{names.scientificName === names.displayName ? <i>{names.displayName}</i> : names.displayName}</strong>
                                         <div className={`${speciesStyles.cardMeta} ${styles.gridCardMeta}`}>
                                             {names.scientificName && names.scientificName !== names.displayName && <div className={speciesStyles.cardScientificRow}><i className={speciesStyles.cardScientific}>{names.scientificName}</i></div>}
-                                            <span className={styles.gridSource} title={source.title}>{source.label}</span>
                                         </div>
                                     </button>
+                                    <span className={styles.gridSource} title={source.title}>{source.label}</span>
                                     {recordAttribution && (
                                         <div className={styles.cardActions}>
                                             <SpeciesMetadataIndicators
@@ -569,6 +662,45 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
     );
 }
 
+function OccurrenceGridImage({ image }: Readonly<{ image: SpeciesImage | undefined }>) {
+    const [loaded, setLoaded] = useState(false);
+    const [failed, setFailed] = useState(false);
+    const [usingFullUrl, setUsingFullUrl] = useState(false);
+
+    if (!image || failed) {
+        return (
+            <span className={styles.placeholder} aria-label='No image available'>
+                <Tag className={styles.placeholderIcon} aria-hidden='true' />
+            </span>
+        );
+    }
+
+    return (
+        <span className={styles.gridImageFrame}>
+            <img
+                src={usingFullUrl ? image.fullUrl : image.thumbnailUrl}
+                alt=''
+                loading='lazy'
+                decoding='async'
+                onLoad={() => setLoaded(true)}
+                onError={() => {
+                    if (image.thumbnailUrl !== image.fullUrl && !usingFullUrl) {
+                        setUsingFullUrl(true);
+                    } else {
+                        setFailed(true);
+                    }
+                }}
+                style={{ visibility: loaded ? 'visible' : 'hidden' }}
+            />
+            {!loaded && (
+                <span className={styles.imageLoading} role='status' aria-label='Loading image'>
+                    <ImageDown className={styles.loadingIcon} aria-hidden='true' />
+                </span>
+            )}
+        </span>
+    );
+}
+
 function getDatasetSource(occurrence: Occurrence, names: Record<string, string | null>): { label: string; title?: string } {
     const key = occurrence.datasetKey?.trim();
     const name = occurrence.datasetName?.trim() || (key ? names[key] : undefined);
@@ -579,6 +711,58 @@ function getDatasetSource(occurrence: Occurrence, names: Record<string, string |
         return { label: names[key] === null ? 'Source unavailable' : 'Loading source...' };
     }
     return { label: 'Source not provided' };
+}
+
+function getGbifDateTime(occurrence: Occurrence): { date?: string; time?: string } {
+    const verbatim = occurrence.verbatimEventDate?.trim();
+    if (verbatim) {
+        const separated = verbatim.match(/^((?:\d{4}[/-]\d{1,2}[/-]\d{1,2})|(?:\d{1,2}[/-]\d{1,2}[/-]\d{4}))\s+(.+)$/);
+        if (separated) {
+            return {
+                date: separated[1],
+                time: normalizeGbifTime(separated[2]) || normalizeGbifTime(occurrence.eventTime)
+            };
+        }
+        return {
+            date: verbatim,
+            time: normalizeGbifTime(occurrence.eventTime)
+        };
+    }
+
+    const eventDate = occurrence.eventDate?.trim();
+    if (eventDate) {
+        const [date, time] = eventDate.split('T');
+        return {
+            date: date || undefined,
+            time: normalizeGbifTime(time) || normalizeGbifTime(occurrence.eventTime)
+        };
+    }
+    return { time: normalizeGbifTime(occurrence.eventTime) };
+}
+
+function normalizeGbifTime(value: string | undefined): string | undefined {
+    const trimmed = value?.trim();
+    if (!trimmed) {
+        return undefined;
+    }
+    const meridiem = trimmed.match(/^(\d{1,2}:\d{2}\s*[ap]\.?m\.?)/i);
+    if (meridiem) {
+        return meridiem[1].replace(/\s+/g, ' ').replace(/([ap])\.?m\.?$/i, (_match, period: string) => `${period.toUpperCase()}M`);
+    }
+    const clock = trimmed.match(/^(\d{1,2}:\d{2})(?::\d{2})?/);
+    return clock?.[1] ?? trimmed;
+}
+
+function getGbifLocationDetail(occurrence: Occurrence): string | undefined {
+    const locality = occurrence.verbatimLocality?.trim() || occurrence.locality?.trim();
+    const province = occurrence.stateProvince?.trim();
+    if (locality && province) {
+        return `${locality} | ${province}`;
+    }
+    if (locality) {
+        return locality;
+    }
+    return province || undefined;
 }
 
 function getRecordAttribution(occurrence: Occurrence): string | undefined {
@@ -630,23 +814,6 @@ function getRecordLicenseName(license: string): string {
     }
 }
 
-function getQuality(occurrence: Occurrence, details: INatDetails | null): string {
-    const quality = details?.quality_grade || occurrence.qualityGrade || occurrence.quality_grade;
-    if (quality) {
-        return `${formatValue(quality)} grade`;
-    }
-    if (occurrence.identificationVerificationStatus) {
-        return occurrence.identificationVerificationStatus;
-    }
-    return /iNaturalist research-grade observations/i.test(occurrence.datasetName ?? '')
-        ? 'iNaturalist research-grade dataset'
-        : 'Not provided';
-}
-
-function formatValue(value: string): string {
-    return value.replace(/[_-]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
 function getINatObservationId(occurrence: Occurrence): string | null {
     for (const value of [occurrence.references, occurrence.occurrenceID]) {
         if (!value) {
@@ -662,4 +829,29 @@ function getINatObservationId(occurrence: Occurrence): string | null {
         }
     }
     return null;
+}
+
+function getOccurrenceINatTaxonId(occurrence: Occurrence): number | undefined {
+    if (!getINatObservationId(occurrence)
+        && !/iNaturalist/i.test(occurrence.datasetName ?? '')) {
+        return undefined;
+    }
+    const taxonId = typeof occurrence.taxonID === 'number'
+        ? occurrence.taxonID
+        : Number(occurrence.taxonID);
+    return Number.isSafeInteger(taxonId) && taxonId > 0 ? taxonId : undefined;
+}
+
+function getPreferredOccurrenceTaxonNames(
+    cachedNames: INatTaxonNames | null | undefined,
+    observationTaxon: INatDetails['taxon']
+): INatTaxonNames | undefined {
+    const scientificName = observationTaxon?.name?.trim() || cachedNames?.scientificName;
+    if (!scientificName) {
+        return undefined;
+    }
+    return {
+        scientificName,
+        commonName: observationTaxon?.preferred_common_name?.trim() || cachedNames?.commonName
+    };
 }

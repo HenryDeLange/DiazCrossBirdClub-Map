@@ -279,7 +279,7 @@ export default defineConfig({
                         },
                         {
                             name: 'leaflet',
-                            test: /node_modules[\\/](leaflet|leaflet.locatecontrol|react-leaflet)/
+                            test: /node_modules[\\/](leaflet|leaflet.locatecontrol|react-leaflet|pbf|@mapbox[\\/]vector-tile)/
                         },
                         {
                             name: 'ui',
