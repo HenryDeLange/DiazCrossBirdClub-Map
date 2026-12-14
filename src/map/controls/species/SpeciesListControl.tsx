@@ -20,13 +20,22 @@ import type { CommonNameLanguage, GbifSpecies, SpeciesListControlProps } from '.
 import { useGbifSpeciesChecklist } from './useGbifSpeciesChecklist';
 import { useSpeciesObservations } from './useSpeciesObservations';
 
-export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen, onToggle, onClose, onBack, locationName, onShowSpeciesLayer, activeSpeciesLayer, onClearSpeciesLayer }: Readonly<SpeciesListControlProps>) {
+const speciesGridSourceStorageKey = 'speciesGridSource';
+
+function getStoredSpeciesGridSource(): 'inat' | 'gbif' {
+    if (typeof window === 'undefined') {
+        return 'inat';
+    }
+    return window.localStorage.getItem(speciesGridSourceStorageKey) === 'gbif' ? 'gbif' : 'inat';
+}
+
+export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen, onToggle, onClose, onBack, locationName, initialSearchQuery, onShowSpeciesLayer, activeSpeciesLayer, onClearSpeciesLayer }: Readonly<SpeciesListControlProps>) {
     const map = useMap();
     const gbifMediaBounds = getBufferedMapBounds(map);
     const scrollContainerRef = useRef<HTMLDivElement | null>(null);
-    const [source, setSource] = useState<'inat' | 'gbif'>('inat');
+    const [source, setSource] = useState<'inat' | 'gbif'>(getStoredSpeciesGridSource);
     const [commonNameLanguage, setCommonNameLanguage] = useState<CommonNameLanguage>('en');
-    const [searchInput, setSearchInput] = useState('');
+    const [searchInput, setSearchInput] = useState(initialSearchQuery ?? '');
     const [debouncedSearchInput] = useDebounceValue(searchInput, 300);
     const [isPrintViewOpen, setIsPrintViewOpen] = useState(false);
     const inat = useSpeciesObservations(map, isOpen && source === 'inat', commonNameLanguage);
@@ -152,6 +161,10 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
         };
     }, [isPrintViewOpen]);
 
+    useEffect(() => {
+        window.localStorage.setItem(speciesGridSourceStorageKey, source);
+    }, [source]);
+
     return (
         <>
             <MapControlButton
@@ -160,7 +173,6 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
                     if (!isOpen) {
                         inat.reset();
                         setSearchInput('');
-                        setSource('inat');
                     }
                     onToggle();
                 }}

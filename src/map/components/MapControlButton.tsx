@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import styles from './MapControlButton.module.css';
 
 type MapControlButtonProps = {
-    groupClassName: 'locationsGroup' | 'inatGroup' | 'astraGroup' | 'installGroup' | 'tidesGroup' | 'speciesLayerGroup';
+    groupClassName: 'locationsGroup' | 'inatGroup' | 'astraGroup' | 'installGroup' | 'tidesGroup';
     title: string;
     onClick: () => void;
     size?: 'default' | 'small';

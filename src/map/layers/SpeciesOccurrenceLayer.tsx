@@ -12,6 +12,10 @@ export type SelectedOccurrenceHex = {
     tileCount: number;
 }
 
+export type SelectedOccurrenceScope =
+    | { kind: 'hex'; hex: SelectedOccurrenceHex }
+    | { kind: 'bounds'; geometry: string };
+
 type SpeciesOccurrenceLayerProps = {
     taxonKey: number;
     generation: number;

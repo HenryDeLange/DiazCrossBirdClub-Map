@@ -2,7 +2,7 @@ import { ArrowLeft, CalendarDays, Clock3, Copyright, Database, ExternalLink, Ima
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MapDrawer } from '../../components/MapDrawer';
 import drawerStyles from '../../components/MapDrawer.module.css';
-import type { SelectedOccurrenceHex } from '../../layers/SpeciesOccurrenceLayer';
+import type { SelectedOccurrenceScope } from '../../layers/SpeciesOccurrenceLayer';
 import { addGbifOccurrenceFilters, getGbifDatasetLabel, isEligibleGbifOccurrence } from './gbifOccurrenceFilters';
 import { parseOccurrenceImages, type GbifOccurrence } from './gbifOccurrenceImages';
 import { getOccurrenceNames, getOccurrenceTaxonKey, needsOccurrenceTaxonNames, type GbifOccurrenceNameFields, type GbifTaxonNames } from './gbifOccurrenceNames';
@@ -48,7 +48,7 @@ type INatDetails = {
 }
 
 type OccurrenceDrawerProps = {
-    hex: SelectedOccurrenceHex;
+    scope: SelectedOccurrenceScope;
     species: SpeciesLayerSelection & { gbifTaxonKey: number };
     isOpen: boolean;
     onClose: () => void;
@@ -62,7 +62,7 @@ type OccurrenceDrawerProps = {
 const pageSize = 50;
 const maximumOffset = 100_000;
 
-export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeightChange, activeSpeciesLayer, onShowSpeciesLayer, onClearSpeciesLayer }: Readonly<OccurrenceDrawerProps>) {
+export function OccurrenceDrawer({ scope, species, isOpen, onClose, height, onHeightChange, activeSpeciesLayer, onShowSpeciesLayer, onClearSpeciesLayer }: Readonly<OccurrenceDrawerProps>) {
     const [occurrences, setOccurrences] = useState<Occurrence[]>([]);
     const [totalCount, setTotalCount] = useState<number | null>(null);
     const [rawOffset, setRawOffset] = useState(0);
@@ -90,6 +90,8 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
     const scrollRef = useRef<HTMLDivElement | null>(null);
     const gridScrollTopRef = useRef(0);
     const sentinelRef = useRef<HTMLDivElement | null>(null);
+    const observationHistoryEntryRef = useRef(false);
+    const searchGeometry = scope.kind === 'hex' ? scope.hex.geometry : scope.geometry;
     const currentIndex = Math.min(selectedIndex, Math.max(0, occurrences.length - 1));
     const selected = occurrences[currentIndex];
     const images = useMemo(() => selected ? parseOccurrenceImages([selected]) : [], [selected]);
@@ -139,7 +141,7 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
                 const limit = Math.min(pageSize, maximumOffset - offset);
                 const params = new URLSearchParams({
                     taxonKey: String(species.gbifTaxonKey),
-                    geometry: hex.geometry,
+                    geometry: searchGeometry,
                     limit: String(limit),
                     offset: String(offset)
                 });
@@ -193,7 +195,7 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
                 }
             }
         }
-    }, [hex.geometry, isOpen, photosOnly, species.gbifTaxonKey]);
+    }, [isOpen, photosOnly, searchGeometry, species.gbifTaxonKey]);
 
     useEffect(() => {
         if (!isOpen) {
@@ -486,13 +488,66 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
         setPhotosOnly((current) => !current);
     };
 
+    const goToGrid = useCallback(() => {
+        setViewMode('grid');
+        window.requestAnimationFrame(() => scrollRef.current?.scrollTo(0, gridScrollTopRef.current));
+        if (observationHistoryEntryRef.current) {
+            observationHistoryEntryRef.current = false;
+            window.history.back();
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!isOpen || viewMode !== 'single') {
+            return;
+        }
+
+        if (!observationHistoryEntryRef.current) {
+            const currentState = window.history.state;
+            const state = typeof currentState === 'object' && currentState !== null ? currentState : {};
+            window.history.pushState({ ...state, drawer: 'occurrence', observationSingle: true }, '', window.location.href);
+            observationHistoryEntryRef.current = true;
+        }
+
+        const handlePopState = () => {
+            if (!observationHistoryEntryRef.current) {
+                return;
+            }
+            observationHistoryEntryRef.current = false;
+            setViewMode('grid');
+            window.requestAnimationFrame(() => scrollRef.current?.scrollTo(0, gridScrollTopRef.current));
+        };
+
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape') {
+                return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            goToGrid();
+        };
+
+        window.addEventListener('popstate', handlePopState);
+        window.addEventListener('keydown', handleKeyDown, true);
+        return () => {
+            window.removeEventListener('popstate', handlePopState);
+            window.removeEventListener('keydown', handleKeyDown, true);
+        };
+    }, [goToGrid, isOpen, viewMode]);
+
+    useEffect(() => {
+        if (!isOpen) {
+            observationHistoryEntryRef.current = false;
+        }
+    }, [isOpen]);
+
     return (
         <MapDrawer
             isOpen={isOpen}
             onClose={onClose}
             title={viewMode === 'single' && selected ? (
                 <div className={styles.detailTitle}>
-                    <button type='button' className='drawer-header-action' aria-label='Back to observation grid' title='Back to observation grid' onClick={() => setViewMode('grid')}><ArrowLeft size={18} aria-hidden='true' /></button>
+                    <button type='button' className='drawer-header-action' aria-label='Back to observation grid' title='Back to observation grid' onClick={goToGrid}><ArrowLeft size={18} aria-hidden='true' /></button>
                     <div className={styles.detailNames}>
                         <span className={styles.detailCommonName}>{selectedNames?.displayName}</span>
                         {selectedNames?.scientificName && selectedNames.scientificName !== selectedNames.displayName && (
@@ -532,7 +587,11 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
                     </div>
                 )}
                 {!loading && !error && occurrences.length === 0 && (
-                    <div className={drawerStyles.empty}>{limited ? 'No eligible records were found within the first 100,000 GBIF records.' : photosOnly ? 'No eligible observations with photos were found for this hexagon.' : 'No eligible records were found for this hexagon.'}</div>
+                    <div className={drawerStyles.empty}>{limited
+                        ? 'No eligible records were found within the first 100,000 GBIF records.'
+                        : photosOnly
+                            ? `No eligible observations with photos were found ${scope.kind === 'bounds' ? 'in the visible map area' : 'for this hexagon'}.`
+                            : `No eligible records were found ${scope.kind === 'bounds' ? 'in the visible map area' : 'for this hexagon'}.`}</div>
                 )}
                 {selected && viewMode === 'single' && (
                     <div className={styles.single}>
@@ -603,7 +662,7 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
                         layout='species'
                         className={speciesStyles.grid}
                         rowClassName={speciesStyles.virtualGridRow}
-                        minItemWidth={192}
+                        minItemWidth={176}
                         gap={16}
                         estimateRowSize={270}
                         getItemKey={(occurrence) => occurrence.key}
@@ -619,15 +678,25 @@ export function OccurrenceDrawer({ hex, species, isOpen, onClose, height, onHeig
                             );
                             const source = getDatasetSource(occurrence, datasetNames);
                             const recordAttribution = getRecordAttribution(occurrence);
+                            const observationDateTime = getGbifDateTime(occurrence);
                             return (
                                 <article className={`${speciesStyles.card} ${styles.gridCard}`}>
+                                    {(observationDateTime.date || observationDateTime.time) && (
+                                        <div className={styles.gridObservationMeta}>
+                                            {observationDateTime.date && <span className={styles.gridObservationDate}>{observationDateTime.date}</span>}
+                                            {observationDateTime.time && <span className={styles.gridObservationTime}>{observationDateTime.time}</span>}
+                                        </div>
+                                    )}
                                     <button
                                         type='button'
                                         className={styles.gridCardContent}
                                         aria-label={`View observation ${(index + 1).toLocaleString()} of ${countLabel}: ${names.displayName}`}
                                         onClick={() => { gridScrollTopRef.current = scrollRef.current?.scrollTop ?? 0; setSelectedIndex(index); setViewMode('single'); scrollRef.current?.scrollTo(0, 0); }}
                                     >
-                                        <OccurrenceGridImage key={image?.id ?? `missing-${occurrence.key}`} image={image} />
+                                        <OccurrenceGridImage
+                                            key={image?.id ?? `missing-${occurrence.key}`}
+                                            image={image}
+                                        />
                                         <strong className={speciesStyles.cardTitle}>{names.scientificName === names.displayName ? <i>{names.displayName}</i> : names.displayName}</strong>
                                         <div className={`${speciesStyles.cardMeta} ${styles.gridCardMeta}`}>
                                             {names.scientificName && names.scientificName !== names.displayName && <div className={speciesStyles.cardScientificRow}><i className={speciesStyles.cardScientific}>{names.scientificName}</i></div>}
@@ -669,8 +738,10 @@ function OccurrenceGridImage({ image }: Readonly<{ image: SpeciesImage | undefin
 
     if (!image || failed) {
         return (
-            <span className={styles.placeholder} aria-label='No image available'>
-                <Tag className={styles.placeholderIcon} aria-hidden='true' />
+            <span className={styles.gridImageFrame}>
+                <span className={styles.placeholder} aria-label='No image available'>
+                    <Tag className={styles.placeholderIcon} aria-hidden='true' />
+                </span>
             </span>
         );
     }

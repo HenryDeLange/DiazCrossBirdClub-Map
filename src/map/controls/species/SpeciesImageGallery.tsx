@@ -20,6 +20,7 @@ type SpeciesImageGalleryProps = {
     hasMoreImages?: boolean;
     loadingMoreImages?: boolean;
     loopNavigation?: boolean;
+    showCardNavigation?: boolean;
     onLoadMoreImages?: () => Promise<number>;
     onSelectedImageChange?: (image: SpeciesImage | null) => void;
     onOpen?: () => void;
@@ -39,6 +40,7 @@ export function SpeciesImageGallery({
     hasMoreImages = false,
     loadingMoreImages = false,
     loopNavigation = true,
+    showCardNavigation = true,
     onLoadMoreImages,
     onSelectedImageChange,
     onOpen
@@ -139,7 +141,7 @@ export function SpeciesImageGallery({
                                 )}
                             </button>
                         )}
-                        {(images.length > 1 || hasMoreImages) && (
+                        {showCardNavigation && (images.length > 1 || hasMoreImages) && (
                             <div className={styles.carousel}>
                                 <button
                                     type='button'

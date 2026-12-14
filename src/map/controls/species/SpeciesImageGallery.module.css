@@ -138,7 +138,7 @@
 }
 
 .carouselButton:focus-visible {
-    background: var(--button-hover);
+    background: var(--drawer-card);
     color: var(--action-color);
 }
 
@@ -149,8 +149,8 @@
 
 .carouselButton svg {
     display: block;
-    width: 1rem;
-    height: 1rem;
+    width: 1.35rem;
+    height: 1.35rem;
     flex: 0 0 auto;
 }
 
@@ -248,7 +248,7 @@
 
 @media (hover: hover) {
     .carouselButton:hover {
-        background: var(--button-hover);
+        background: var(--drawer-card);
         color: var(--action-color);
     }
 
@@ -258,13 +258,22 @@
         color: var(--action-color);
     }
 
-    .floatingZoomControls button:hover,
-    .viewerNavigation button:hover {
+    .floatingZoomControls button:hover {
         background: var(--button-hover);
         color: var(--action-color);
     }
 
+    .viewerNavigation button:not(.imageSizeToggle):hover {
+        background: transparent;
+        color: var(--action-color);
+    }
+
     .viewerMapLayerButton:hover {
+        background: var(--button-hover);
+        color: var(--action-color);
+    }
+
+    .viewerExternalLink:hover {
         background: var(--button-hover);
         color: var(--action-color);
     }
@@ -535,6 +544,34 @@
     transition: background-color 150ms ease, color 150ms ease;
 }
 
+.viewerExternalLink {
+    display: grid;
+    width: 2.65rem;
+    height: 2.65rem;
+    place-items: center;
+    box-sizing: border-box;
+    padding: 0;
+    border: 1px solid var(--control-border);
+    border-radius: 0.35rem;
+    background: var(--control-bg);
+    box-shadow: 0 2px 7px var(--button-shadow);
+    color: var(--control-text);
+    text-decoration: none;
+    transition: background-color 150ms ease, color 150ms ease;
+}
+
+.viewerExternalLink svg {
+    width: 1.25rem;
+    height: 1.25rem;
+}
+
+.viewerExternalLink:focus-visible {
+    background: var(--button-hover);
+    color: var(--action-color);
+    outline: 2px solid var(--action-color);
+    outline-offset: 2px;
+}
+
 .viewerMapLayerButton svg {
     width: 1.25rem;
     height: 1.25rem;
@@ -631,8 +668,8 @@
 }
 
 .viewerNavigation button svg {
-    width: 1.1rem;
-    height: 1.1rem;
+    width: 1.35rem;
+    height: 1.35rem;
 }
 
 .floatingZoomControls button svg {

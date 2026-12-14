@@ -19,5 +19,6 @@ Birding spots map for the members of the [Diaz Cross Bird Club](https://www.diaz
 - [React Leaflet](https://react-leaflet.js.org/)
 - [Leaflet](https://leafletjs.com/)
 - [iNaturalist API](https://api.inaturalist.org/v1/docs/#/)
+- [GBIF API](https://www.gbif.org/developer/summary)
 - [Open Waters Neaps](https://openwaters.io/tides/neaps/)
 - [SunCalc](https://github.com/mourner/suncalc/)

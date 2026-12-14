@@ -24,6 +24,7 @@ export type SpeciesLayerSelection = {
     gbifTaxonKey?: number;
     scientificName: string;
     displayName: string;
+    externalUrl?: string;
 }
 
 export type SpeciesImage = {
@@ -56,6 +57,7 @@ export type SpeciesListControlProps = {
     onDrawerHeightChange: (height: number) => void;
     isOpen: boolean;
     onToggle: () => void;
+    initialSearchQuery?: string;
     onClose: () => void;
     onBack?: () => void;
     locationName?: string;

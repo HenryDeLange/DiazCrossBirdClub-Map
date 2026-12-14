@@ -1,5 +1,5 @@
 
-import { MapPinX, X } from 'lucide-react';
+import { MapPinX, ScanSearch, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MapContainer, useMap, ZoomControl } from 'react-leaflet';
 import { defaultMapCenter } from '../common/defaultLocation';
@@ -7,7 +7,6 @@ import { InstallAppButton } from '../pwa/InstallAppButton';
 import { PwaCacheDrawer } from '../pwa/PwaCacheDrawer';
 import { useTheme } from '../theme/useTheme';
 import styles from './BirdingMap.module.css';
-import { MapControlButton } from './components/MapControlButton';
 import { MapLegendFooter } from './components/MapLegendFooter';
 import { AstraControl } from './controls/AstraControl';
 import { LocateControl } from './controls/LocateControl';
@@ -20,7 +19,7 @@ import { throttledFetchWithRetry } from './controls/species/throttledFetch';
 import type { ActiveSpeciesLayer, SpeciesLayerSelection } from './controls/species/types';
 import { TidesControl } from './controls/TidesControl';
 import { getInitialLayerState, type LayerState } from './layers/layerState';
-import { SpeciesOccurrenceLayer, type SelectedOccurrenceHex } from './layers/SpeciesOccurrenceLayer';
+import { SpeciesOccurrenceLayer, type SelectedOccurrenceHex, type SelectedOccurrenceScope } from './layers/SpeciesOccurrenceLayer';
 import { locationSources } from './locationSources';
 import type { LocationTabName } from './locationUtils';
 import { clearLocationPath, getInitialLocationKeys, resolveLocationSelection, setLocationPath } from './locationUtils';
@@ -32,6 +31,59 @@ type OpenDrawer = 'inat' | 'locations' | 'tides' | 'astra' | 'cache' | 'occurren
 type ActiveSpeciesLayerState = ActiveSpeciesLayer & {
     displayName: string;
     generation: number;
+}
+
+function SpeciesLayerControls({ activeSpeciesLayer, onClear, onOpenVisible, onOpenSpeciesGrid }: Readonly<{
+    activeSpeciesLayer: ActiveSpeciesLayerState;
+    onClear: () => void;
+    onOpenVisible: (geometry: string) => void;
+    onOpenSpeciesGrid: (speciesName: string) => void;
+}>) {
+    const map = useMap();
+
+    const openVisibleOccurrences = () => {
+        const bounds = map.getBounds();
+        const south = bounds.getSouth().toFixed(8);
+        const west = bounds.getWest().toFixed(8);
+        const north = bounds.getNorth().toFixed(8);
+        const east = bounds.getEast().toFixed(8);
+        const geometry = `POLYGON((${west} ${south},${east} ${south},${east} ${north},${west} ${north},${west} ${south}))`;
+        onOpenVisible(geometry);
+    };
+
+    return (
+        <div className={styles.speciesLayerControl}>
+            <button
+                type='button'
+                className={styles.speciesLayerName}
+                title={`Search the species grid for ${activeSpeciesLayer.displayName}`}
+                aria-label={`Search the species grid for ${activeSpeciesLayer.displayName}`}
+                onClick={() => onOpenSpeciesGrid(activeSpeciesLayer.displayName)}
+            >
+                {activeSpeciesLayer.displayName}
+            </button>
+            <div className={styles.speciesLayerActions} role='group' aria-label={`${activeSpeciesLayer.displayName} map layer actions`}>
+                <button
+                    type='button'
+                    className={styles.speciesLayerAction}
+                    onClick={onClear}
+                    title={`Clear ${activeSpeciesLayer.displayName} map layer`}
+                    aria-label={`Clear ${activeSpeciesLayer.displayName} map layer`}
+                >
+                    <MapPinX aria-hidden='true' />
+                </button>
+                <button
+                    type='button'
+                    className={styles.speciesLayerAction}
+                    onClick={openVisibleOccurrences}
+                    title={`Open observations for all visible ${activeSpeciesLayer.displayName} cells`}
+                    aria-label={`Open observations for all visible ${activeSpeciesLayer.displayName} cells`}
+                >
+                    <ScanSearch aria-hidden='true' />
+                </button>
+            </div>
+        </div>
+    );
 }
 
 export default function BirdingMap() {
@@ -51,7 +103,9 @@ export default function BirdingMap() {
     const [tidesLocation, setTidesLocation] = useState<AstronomyLocation | null>(null);
     const [inatLocationName, setInatLocationName] = useState<string | null>(null);
     const [activeSpeciesLayer, setActiveSpeciesLayer] = useState<ActiveSpeciesLayerState | null>(null);
-    const [selectedHex, setSelectedHex] = useState<{ id: number; hex: SelectedOccurrenceHex; species: SpeciesLayerSelection & { gbifTaxonKey: number } } | null>(null);
+    const [speciesGridSearchQuery, setSpeciesGridSearchQuery] = useState('');
+    const [speciesGridSearchVersion, setSpeciesGridSearchVersion] = useState(0);
+    const [selectedHex, setSelectedHex] = useState<{ id: number; scope: SelectedOccurrenceScope; species: SpeciesLayerSelection & { gbifTaxonKey: number } } | null>(null);
     const [speciesLayerNotice, setSpeciesLayerNotice] = useState<{ message: string; type: 'loading' | 'error' } | null>(null);
     const [locationSearchQuery, setLocationSearchQuery] = useState(initialLocationSelection?.name ?? '');
     const [locationSearchVersion, setLocationSearchVersion] = useState(0);
@@ -240,7 +294,7 @@ export default function BirdingMap() {
         hexSelectionIdRef.current += 1;
         setSelectedHex({
             id: hexSelectionIdRef.current,
-            hex,
+            scope: { kind: 'hex', hex },
             species: {
                 gbifTaxonKey: activeSpeciesLayer.taxonKey,
                 scientificName: activeSpeciesLayer.scientificName,
@@ -249,6 +303,32 @@ export default function BirdingMap() {
         });
         openNestedDrawer('occurrence');
     }, [activeSpeciesLayer, openNestedDrawer]);
+
+    const handleVisibleOccurrences = useCallback((geometry: string) => {
+        if (!activeSpeciesLayer) {
+            return;
+        }
+        hexSelectionIdRef.current += 1;
+        setSelectedHex({
+            id: hexSelectionIdRef.current,
+            scope: { kind: 'bounds', geometry },
+            species: {
+                gbifTaxonKey: activeSpeciesLayer.taxonKey,
+                scientificName: activeSpeciesLayer.scientificName,
+                displayName: activeSpeciesLayer.displayName
+            }
+        });
+        openNestedDrawer('occurrence');
+    }, [activeSpeciesLayer, openNestedDrawer]);
+
+    const handleOpenSpeciesGrid = useCallback((speciesName: string) => {
+        setAstronomyLocation(null);
+        setTidesLocation(null);
+        setInatLocationName(null);
+        setSpeciesGridSearchQuery(speciesName);
+        setSpeciesGridSearchVersion((current) => current + 1);
+        openNestedDrawer('inat');
+    }, [openNestedDrawer]);
 
     const handleHexLookupStatus = useCallback((status: 'loading' | 'done' | 'error') => {
         if (status === 'loading') {
@@ -341,6 +421,8 @@ export default function BirdingMap() {
         setTidesLocation(null);
         setInatLocationName(locationName);
         setSelectedLocationsTab(tab);
+        setSpeciesGridSearchQuery('');
+        setSpeciesGridSearchVersion((current) => current + 1);
         openNestedDrawer('inat');
     }, [openNestedDrawer]);
 
@@ -361,6 +443,8 @@ export default function BirdingMap() {
         setInatLocationName(null);
         setAstronomyLocation(null);
         setTidesLocation(null);
+        setSpeciesGridSearchQuery('');
+        setSpeciesGridSearchVersion((current) => current + 1);
         toggleDrawer('inat');
     }, [toggleDrawer]);
     const handleToggleLocations = useCallback(() => toggleDrawer('locations'), [toggleDrawer]);
@@ -463,27 +547,26 @@ export default function BirdingMap() {
             <DrawerInteractionLock isOpen={openDrawer !== null} />
             <Logo />
             <SpeciesListControl
+                key={speciesGridSearchVersion}
                 drawerHeight={clampedDrawerHeight}
                 onDrawerHeightChange={setDrawerHeight}
                 isOpen={openDrawer === 'inat'}
                 onClose={closeDrawer}
                 onBack={openDrawer === 'inat' && drawerBackTarget !== null ? handleDrawerBack : undefined}
                 locationName={inatLocationName ?? undefined}
+                initialSearchQuery={speciesGridSearchQuery}
                 onToggle={handleToggleInat}
                 onShowSpeciesLayer={handleShowSpeciesLayer}
                 activeSpeciesLayer={activeSpeciesLayer}
                 onClearSpeciesLayer={handleClearSpeciesLayer}
             />
             {activeSpeciesLayer && (
-                <MapControlButton
-                    groupClassName='speciesLayerGroup'
-                    size='small'
-                    label={activeSpeciesLayer.displayName}
-                    onClick={handleClearSpeciesLayer}
-                    title={`Clear ${activeSpeciesLayer.displayName} map layer`}
-                >
-                    <MapPinX aria-hidden='true' />
-                </MapControlButton>
+                <SpeciesLayerControls
+                    activeSpeciesLayer={activeSpeciesLayer}
+                    onClear={handleClearSpeciesLayer}
+                    onOpenVisible={handleVisibleOccurrences}
+                    onOpenSpeciesGrid={handleOpenSpeciesGrid}
+                />
             )}
             {speciesLayerNotice && (
                 <div
@@ -549,7 +632,7 @@ export default function BirdingMap() {
             {selectedHex && (
                 <OccurrenceDrawer
                     key={selectedHex.id}
-                    hex={selectedHex.hex}
+                    scope={selectedHex.scope}
                     species={selectedHex.species}
                     isOpen={openDrawer === 'occurrence'}
                     onClose={closeDrawer}

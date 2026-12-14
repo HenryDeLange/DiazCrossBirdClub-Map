@@ -719,10 +719,15 @@ button.astra-event-row {
 }
 
 button.astra-event-row:hover,
+button.astra-event-row:focus,
 button.astra-event-row:focus-visible {
-    border-color: var(--astra-line);
-    background: var(--astra-selected);
+    border-color: var(--astra-muted);
     outline: none;
+}
+
+button.astra-event-row:focus-visible {
+    border-color: var(--action-color, var(--astra-ink));
+    background: transparent;
 }
 
 .astra-event-row-selected {

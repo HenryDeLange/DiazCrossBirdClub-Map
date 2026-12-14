@@ -91,7 +91,7 @@ export function formatSkyEventsForClipboard(dateValue: string, coordinates: Coor
     for (const event of events) {
         const start = event.segment ? formatTime(event.segment.start) : event.value;
         const end = event.segment ? formatTime(event.segment.end) : '';
-        rows.push(`${event.label.padEnd(28)}${start.padEnd(10)}${end}`);
+        rows.push(end ? `${`${start} - ${end}`.padEnd(13)}    ${event.label}` : `${start.padEnd(13)}    ${event.label}`);
     }
 
     return rows.join('\n');
@@ -101,12 +101,12 @@ export function formatAstraBirdingSummaryForClipboard(dateValue: string, coordin
     const rows = [
         formatDateAndCoordinatesForClipboard(dateValue, coordinates, 4),
         '',
-        `${'Sunrise and sunset'.padEnd(28)}${formatTime(astronomy.sunTimes.sunrise)}  ${formatTime(astronomy.sunTimes.sunset)}`,
+        `${formatTime(astronomy.sunTimes.sunrise)} - ${formatTime(astronomy.sunTimes.sunset)}    Sunrise and sunset`,
         ''
     ];
 
     for (const segment of astronomy.birdingSegments) {
-        rows.push(`${segment.label.padEnd(28)}${formatTime(segment.start).padEnd(8)}${formatTime(segment.end)}`);
+        rows.push(`${formatTime(segment.start)} - ${formatTime(segment.end)}    ${segment.label}`);
     }
 
     return rows.join('\n');

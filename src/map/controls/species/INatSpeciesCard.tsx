@@ -70,7 +70,8 @@ export function INatSpeciesCard({ speciesCount, commonName, observationsUrl, onS
 
     const speciesLayer = {
         scientificName: speciesCount.taxon.name,
-        displayName: commonName || speciesCount.taxon.name
+        displayName: commonName || speciesCount.taxon.name,
+        ...(speciesCount.taxon.id ? { externalUrl: `https://www.inaturalist.org/taxa/${speciesCount.taxon.id}` } : {})
     };
 
     return (

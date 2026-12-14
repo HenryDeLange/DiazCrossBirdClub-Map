@@ -217,7 +217,8 @@ export function GBIFSpeciesCard({ species, mediaBounds, isSpeciesNameLoading, on
     const speciesLayer = {
         gbifTaxonKey: species.speciesKey,
         scientificName: species.scientificName || `GBIF taxon ${species.speciesKey}`,
-        displayName: species.commonName || species.scientificName || `GBIF taxon ${species.speciesKey}`
+        displayName: species.commonName || species.scientificName || `GBIF taxon ${species.speciesKey}`,
+        externalUrl: `https://www.gbif.org/species/${species.speciesKey}`
     };
 
     return (
@@ -235,6 +236,7 @@ export function GBIFSpeciesCard({ species, mediaBounds, isSpeciesNameLoading, on
                 hasMoreImages={mediaState.hasMore}
                 loadingMoreImages={mediaState.loadingMore}
                 loopNavigation={false}
+                showCardNavigation={false}
                 onLoadMoreImages={loadMoreImages}
                 onSelectedImageChange={handleSelectedImageChange}
             />

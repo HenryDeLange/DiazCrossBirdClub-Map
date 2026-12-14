@@ -68,5 +68,24 @@ export function buildSkyEvents(astronomy: AstronomyData): SkyEvent[] {
         minutes: isValidDate(event.time) ? minutesOnTimeline(event.time, astronomy.date) : 2100
     }));
 
-    return [...twilightEvents, ...sunEvents, ...moonEvents].sort((first, second) => first.minutes - second.minutes);
+    const orderedEvents = [...twilightEvents, ...sunEvents, ...moonEvents]
+        .sort((first, second) => first.minutes - second.minutes);
+
+    const morningGoldenIndex = orderedEvents.findIndex((event) => event.segment?.id.startsWith('morning-golden-hour'));
+    const sunriseIndex = orderedEvents.findIndex((event) => event.id === 'sunrise');
+    if (morningGoldenIndex >= 0 && sunriseIndex >= 0) {
+        const [sunrise] = orderedEvents.splice(sunriseIndex, 1);
+        const updatedMorningGoldenIndex = orderedEvents.findIndex((event) => event.segment?.id.startsWith('morning-golden-hour'));
+        orderedEvents.splice(updatedMorningGoldenIndex, 0, sunrise);
+    }
+
+    const eveningGoldenIndex = orderedEvents.findIndex((event) => event.segment?.id.startsWith('evening-golden-hour'));
+    const sunsetIndex = orderedEvents.findIndex((event) => event.id === 'sunset');
+    if (eveningGoldenIndex >= 0 && sunsetIndex >= 0) {
+        const [sunset] = orderedEvents.splice(sunsetIndex, 1);
+        const updatedEveningGoldenIndex = orderedEvents.findIndex((event) => event.segment?.id.startsWith('evening-golden-hour'));
+        orderedEvents.splice(updatedEveningGoldenIndex + 1, 0, sunset);
+    }
+
+    return orderedEvents;
 }

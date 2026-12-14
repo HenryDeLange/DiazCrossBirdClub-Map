@@ -1,4 +1,4 @@
-import { Info } from 'lucide-react';
+import { MapPinSearch } from 'lucide-react';
 import { useMemo, type ReactElement } from 'react';
 import { MapControlButton } from '../../components/MapControlButton';
 import { MapDrawer } from '../../components/MapDrawer';
@@ -72,7 +72,7 @@ export function LocationsControl({
                 onClick={onToggle}
                 title='Birding Locations'
             >
-                <Info />
+                <MapPinSearch />
             </MapControlButton>
             <MapDrawer
                 isOpen={isOpen}

@@ -8,7 +8,6 @@
 
 .locationsGroup { top: 7.5rem; }
 .inatGroup { top: 12rem; }
-.speciesLayerGroup { top: 16rem; }
 .astraGroup { bottom: 7.8rem; }
 .installGroup { bottom: 12.3rem; }
 .tidesGroup { bottom: 3.3rem; }
@@ -79,8 +78,6 @@
 
     .locationsGroup { top: 6.4rem; }
     .inatGroup { top: 10.3rem; }
-    .speciesLayerGroup { top: 13.8rem; }
-
     .controlButton {
         align-self: flex-start;
         width: 3rem;
