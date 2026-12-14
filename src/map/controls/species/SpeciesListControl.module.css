@@ -90,7 +90,10 @@
 .gbifScientificRowHidden { visibility: hidden; }
 .gbifScientificName { color: var(--drawer-muted); font-size: 0.85rem; overflow-wrap: anywhere; }
 .gbifCountRow { display: flex; min-width: 0; min-height: 1.25rem; box-sizing: border-box; align-items: center; justify-content: center; gap: 0.4rem; padding-inline: 1.25rem; flex-wrap: wrap; }
-.gbifOccurrenceCount { max-width: 100%; min-width: 0; color: var(--drawer-muted); font-size: 0.75rem; text-align: center; overflow-wrap: anywhere; }
+.gbifOccurrenceCount { max-width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--drawer-muted); font: inherit; font-size: 0.75rem; text-align: center; overflow-wrap: anywhere; cursor: pointer; }
+.gbifOccurrenceCount:hover,
+.gbifOccurrenceCount:focus-visible { color: var(--action-color); text-decoration: underline; }
+.gbifOccurrenceCount:focus-visible { outline: 2px solid var(--action-color); outline-offset: 2px; }
 
 .printChecklist { display: none; }
 .printChecklist h1 { margin: 0 0 0.2rem; font-size: 1.5rem; }
@@ -112,7 +115,7 @@
     flex-wrap: wrap;
 }
 
-.cardCount { max-width: 100%; min-width: 0; color: inherit !important; font-size: 0.75rem; text-align: center; text-decoration: none; overflow-wrap: anywhere; }
+.cardCount { max-width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit !important; font: inherit; font-size: 0.75rem; text-align: center; text-decoration: none; overflow-wrap: anywhere; cursor: pointer; }
 .cardCount:hover,
 .cardCount:focus-visible { text-decoration: underline; }
 

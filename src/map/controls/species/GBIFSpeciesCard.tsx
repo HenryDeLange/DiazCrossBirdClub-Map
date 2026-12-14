@@ -13,6 +13,7 @@ type GBIFSpeciesCardProps = {
     mediaBounds: BufferedMapBounds;
     isSpeciesNameLoading: boolean;
     onShowSpeciesLayer: (selection: SpeciesLayerSelection) => void;
+    onOpenObservations: (selection: SpeciesLayerSelection) => void;
     activeSpeciesLayer: ActiveSpeciesLayer | null;
     onClearSpeciesLayer: () => void;
 }
@@ -58,7 +59,7 @@ const maxInitialPagesPerTier = 2;
 const minimumInitialImages = 5;
 const nearbyBoundsPaddings = [0.5, 2] as const;
 
-export function GBIFSpeciesCard({ species, mediaBounds, isSpeciesNameLoading, onShowSpeciesLayer, activeSpeciesLayer, onClearSpeciesLayer }: Readonly<GBIFSpeciesCardProps>) {
+export function GBIFSpeciesCard({ species, mediaBounds, isSpeciesNameLoading, onShowSpeciesLayer, onOpenObservations, activeSpeciesLayer, onClearSpeciesLayer }: Readonly<GBIFSpeciesCardProps>) {
     const cardRef = useRef<HTMLElement | null>(null);
     const [shouldLoadMedia, setShouldLoadMedia] = useState(() => typeof IntersectionObserver === 'undefined');
     const [mediaStateRecord, setMediaStateRecord] = useState<MediaState & { key: string }>({
@@ -255,7 +256,13 @@ export function GBIFSpeciesCard({ species, mediaBounds, isSpeciesNameLoading, on
                 <i className={styles.gbifScientificName}>{species.scientificName || (isSpeciesNameLoading ? '' : `Taxon ${species.speciesKey}`)}</i>
             </div>
             <div className={styles.gbifCountRow}>
-                <span className={styles.gbifOccurrenceCount}>{species.occurrenceCount.toLocaleString()} occurrences</span>
+                <button
+                    type='button'
+                    className={styles.gbifOccurrenceCount}
+                    onClick={() => onOpenObservations(speciesLayer)}
+                >
+                    {species.occurrenceCount.toLocaleString()} occurrences
+                </button>
                 <SpeciesCardActions
                     attribution={selectedImage?.attribution}
                     species={speciesLayer}

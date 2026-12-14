@@ -355,13 +355,20 @@ export function MapDrawer({
                 <div className={styles.topbar}>
                     <div className={styles.topbarContext}>
                         {topbarAction}
-                        {!topbarAction && !onBack && <span className={styles.topbarSpacer} aria-hidden='true' />}
+                        {!topbarAction && !onBack && !backLabel && <span className={styles.topbarSpacer} aria-hidden='true' />}
                         {onBack && (
                             <button type='button' className={styles.topbarButton} onClick={onBack} aria-label='Back to previous drawer' title='Back to previous drawer'>
                                 <ArrowLeft className={styles.topbarIcon} />
                             </button>
                         )}
-                        {onBack && backLabel && <span className={styles.topbarContextLabel} title={backLabel}>{backLabel}</span>}
+                        {backLabel && (
+                            <span
+                                className={`${styles.topbarContextLabel}${!onBack ? ` ${styles.topbarContextLabelStandalone}` : ''}`}
+                                title={backLabel}
+                            >
+                                {backLabel}
+                            </span>
+                        )}
                     </div>
                     <button
                         type='button'

@@ -62,6 +62,7 @@ export type SpeciesListControlProps = {
     onBack?: () => void;
     locationName?: string;
     onShowSpeciesLayer: (selection: SpeciesLayerSelection) => void;
+    onOpenObservations: (selection: SpeciesLayerSelection, geometry: string, source: 'inat' | 'gbif') => void;
     activeSpeciesLayer: ActiveSpeciesLayer | null;
     onClearSpeciesLayer: () => void;
 }
@@ -69,8 +70,8 @@ export type SpeciesListControlProps = {
 export type INatSpeciesCardProps = {
     speciesCount: INatCount;
     commonName: string;
-    observationsUrl?: string;
     onShowSpeciesLayer: (selection: SpeciesLayerSelection) => void;
+    onOpenObservations: (selection: SpeciesLayerSelection) => void;
     activeSpeciesLayer: ActiveSpeciesLayer | null;
     onClearSpeciesLayer: () => void;
 }

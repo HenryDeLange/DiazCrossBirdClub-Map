@@ -20,7 +20,8 @@
 .closing { transform: translateY(100%); opacity: 0; }
 .topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; min-height: 2.1rem; padding: 0 0.05rem; flex-shrink: 0; }
 .topbarContext { display: flex; align-items: center; min-width: 0; gap: 0.45rem; }
-.topbarContextLabel { min-width: 0; overflow: hidden; color: var(--drawer-text); font-size: 1rem; font-weight: 800; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.topbarContextLabel { min-width: 0; overflow: hidden; color: var(--drawer-muted); font-size: 1rem; font-weight: 800; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.topbarContextLabelStandalone { padding-inline-start: 0.45rem; }
 .topbarButton,
 .topbarContext > :is(a, button),
 .dragHandle { display: inline-grid; place-items: center; width: 2rem; height: 2rem; padding: 0; border: 0; border-radius: 0; color: var(--drawer-muted); background: transparent; }

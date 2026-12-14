@@ -50,8 +50,10 @@ type INatDetails = {
 type OccurrenceDrawerProps = {
     scope: SelectedOccurrenceScope;
     species: SpeciesLayerSelection & { gbifTaxonKey: number };
+    source: 'inat' | 'gbif';
     isOpen: boolean;
     onClose: () => void;
+    onBack?: () => void;
     height: number;
     onHeightChange: (height: number) => void;
     activeSpeciesLayer: ActiveSpeciesLayer | null;
@@ -61,8 +63,9 @@ type OccurrenceDrawerProps = {
 
 const pageSize = 50;
 const maximumOffset = 100_000;
+const inatGbifDatasetKey = '50c9509d-22c7-4a22-a47d-8c48425ef4a7';
 
-export function OccurrenceDrawer({ scope, species, isOpen, onClose, height, onHeightChange, activeSpeciesLayer, onShowSpeciesLayer, onClearSpeciesLayer }: Readonly<OccurrenceDrawerProps>) {
+export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBack, height, onHeightChange, activeSpeciesLayer, onShowSpeciesLayer, onClearSpeciesLayer }: Readonly<OccurrenceDrawerProps>) {
     const [occurrences, setOccurrences] = useState<Occurrence[]>([]);
     const [totalCount, setTotalCount] = useState<number | null>(null);
     const [rawOffset, setRawOffset] = useState(0);
@@ -146,6 +149,9 @@ export function OccurrenceDrawer({ scope, species, isOpen, onClose, height, onHe
                     offset: String(offset)
                 });
                 addGbifOccurrenceFilters(params);
+                if (source === 'inat') {
+                    params.set('dataset_key', inatGbifDatasetKey);
+                }
                 if (photosOnly) {
                     params.set('mediaType', 'StillImage');
                 }
@@ -195,7 +201,7 @@ export function OccurrenceDrawer({ scope, species, isOpen, onClose, height, onHe
                 }
             }
         }
-    }, [isOpen, photosOnly, searchGeometry, species.gbifTaxonKey]);
+    }, [isOpen, photosOnly, searchGeometry, source, species.gbifTaxonKey]);
 
     useEffect(() => {
         if (!isOpen) {
@@ -545,6 +551,11 @@ export function OccurrenceDrawer({ scope, species, isOpen, onClose, height, onHe
         <MapDrawer
             isOpen={isOpen}
             onClose={onClose}
+            onBack={viewMode === 'grid' ? onBack : undefined}
+            backLabel={viewMode === 'grid' ? species.displayName : undefined}
+            topbarAction={selected && viewMode === 'single' ? (
+                <a href={`https://www.gbif.org/occurrence/${selected.key}`} target='_blank' rel='noreferrer' aria-label='Open GBIF record' title='Open GBIF record'><ExternalLink size={18} aria-hidden='true' /></a>
+            ) : undefined}
             title={viewMode === 'single' && selected ? (
                 <div className={styles.detailTitle}>
                     <button type='button' className='drawer-header-action' aria-label='Back to observation grid' title='Back to observation grid' onClick={goToGrid}><ArrowLeft size={18} aria-hidden='true' /></button>
@@ -555,10 +566,12 @@ export function OccurrenceDrawer({ scope, species, isOpen, onClose, height, onHe
                         )}
                     </div>
                 </div>
-            ) : <div className={speciesStyles.drawerTitle}>GBIF Observations {totalCount !== null && <span className={speciesStyles.speciesCount} title='GBIF total before client-side exclusions'>{countLabel}</span>}</div>}
-            topbarAction={selected && viewMode === 'single' ? (
-                <a href={`https://www.gbif.org/occurrence/${selected.key}`} target='_blank' rel='noreferrer' aria-label='Open GBIF record' title='Open GBIF record'><ExternalLink size={18} aria-hidden='true' /></a>
-            ) : undefined}
+            ) : (
+                <div className={speciesStyles.drawerTitle}>
+                    GBIF Observations
+                    {totalCount !== null && <span className={speciesStyles.speciesCount} title='GBIF total before client-side exclusions'>{countLabel}</span>}
+                </div>
+            )}
             headerAction={viewMode === 'grid' ? (
                 <button
                     type='button'

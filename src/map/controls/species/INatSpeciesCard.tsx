@@ -8,7 +8,7 @@ import { throttledFetchWithRetry } from './throttledFetch';
 import type { INatSpeciesCardProps, SpeciesImage } from './types';
 import type { INatPhoto } from '../../iNatTypes';
 
-export function INatSpeciesCard({ speciesCount, commonName, observationsUrl, onShowSpeciesLayer, activeSpeciesLayer, onClearSpeciesLayer }: Readonly<INatSpeciesCardProps>) {
+export function INatSpeciesCard({ speciesCount, commonName, onShowSpeciesLayer, onOpenObservations, activeSpeciesLayer, onClearSpeciesLayer }: Readonly<INatSpeciesCardProps>) {
     const [selectedImage, setSelectedImage] = useState<SpeciesImage | null>(null);
     const [taxonPhotos, setTaxonPhotos] = useState<INatTaxonPhoto[] | null>(null);
     const [taxonPhotosLoading, setTaxonPhotosLoading] = useState(false);
@@ -103,13 +103,13 @@ export function INatSpeciesCard({ speciesCount, commonName, observationsUrl, onS
                 </div>
                 <div className={styles.cardMetaRow}>
                     {typeof speciesCount.count === 'number' && (
-                        observationsUrl ? (
-                            <a className={styles.cardCount} href={observationsUrl} target='_blank' rel='noreferrer'>
-                                {speciesCount.count.toLocaleString()} observations
-                            </a>
-                        ) : (
-                            <span className={styles.cardCount}>{speciesCount.count.toLocaleString()} observations</span>
-                        )
+                        <button
+                            type='button'
+                            className={styles.cardCount}
+                            onClick={() => onOpenObservations(speciesLayer)}
+                        >
+                            {speciesCount.count.toLocaleString()} observations
+                        </button>
                     )}
                     <SpeciesCardActions
                         attribution={selectedImage?.attribution}

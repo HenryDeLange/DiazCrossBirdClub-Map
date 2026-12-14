@@ -12,11 +12,11 @@ import { MapDrawer } from '../../components/MapDrawer';
 import drawerStyles from '../../components/MapDrawer.module.css';
 import { GBIFSpeciesCard } from './GBIFSpeciesCard';
 import { getINatCommonName } from './commonNames';
-import { getBufferedMapBounds, getINatTaxonObservationsUrl } from './iNatObservationUrl';
+import { getBufferedMapBounds } from './iNatObservationUrl';
 import { INatSpeciesCard } from './INatSpeciesCard';
 import styles from './SpeciesListControl.module.css';
 import { VirtualizedGrid } from './VirtualizedGrid';
-import type { CommonNameLanguage, GbifSpecies, SpeciesListControlProps } from './types';
+import type { CommonNameLanguage, GbifSpecies, SpeciesLayerSelection, SpeciesListControlProps } from './types';
 import { useGbifSpeciesChecklist } from './useGbifSpeciesChecklist';
 import { useSpeciesObservations } from './useSpeciesObservations';
 
@@ -29,7 +29,7 @@ function getStoredSpeciesGridSource(): 'inat' | 'gbif' {
     return window.localStorage.getItem(speciesGridSourceStorageKey) === 'gbif' ? 'gbif' : 'inat';
 }
 
-export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen, onToggle, onClose, onBack, locationName, initialSearchQuery, onShowSpeciesLayer, activeSpeciesLayer, onClearSpeciesLayer }: Readonly<SpeciesListControlProps>) {
+export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen, onToggle, onClose, onBack, locationName, initialSearchQuery, onShowSpeciesLayer, onOpenObservations, activeSpeciesLayer, onClearSpeciesLayer }: Readonly<SpeciesListControlProps>) {
     const map = useMap();
     const gbifMediaBounds = getBufferedMapBounds(map);
     const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -52,6 +52,11 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
     const currentCommonNameLanguage = commonNameLanguage === 'af' ? 'Afrikaans' : 'English';
     const nextCommonNameLanguage = commonNameLanguage === 'af' ? 'English' : 'Afrikaans';
     const commonNameLanguageLabel = `${currentCommonNameLanguage} common names. Switch to ${nextCommonNameLanguage}.`;
+    const openObservations = (selection: SpeciesLayerSelection) => {
+        const bounds = map.getBounds();
+        const geometry = `POLYGON((${bounds.getWest()} ${bounds.getSouth()},${bounds.getEast()} ${bounds.getSouth()},${bounds.getEast()} ${bounds.getNorth()},${bounds.getWest()} ${bounds.getNorth()},${bounds.getWest()} ${bounds.getSouth()}))`;
+        onOpenObservations(selection, geometry, isINat ? 'inat' : 'gbif');
+    };
 
     const normalizedSearch = debouncedSearchInput.trim().toLowerCase();
     const searchTerms = useMemo(() => normalizedSearch.split(/\s+/).filter(Boolean), [normalizedSearch]);
@@ -340,8 +345,8 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
                                     <INatSpeciesCard
                                         speciesCount={speciesCount}
                                         commonName={getINatCommonName(speciesCount.taxon, commonNameLanguage)}
-                                        observationsUrl={getINatTaxonObservationsUrl(inat.inatUrl, speciesCount.taxon.id)}
                                         onShowSpeciesLayer={onShowSpeciesLayer}
+                                        onOpenObservations={(selection) => openObservations(selection)}
                                         activeSpeciesLayer={activeSpeciesLayer}
                                         onClearSpeciesLayer={onClearSpeciesLayer}
                                     />
@@ -365,6 +370,7 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
                                             mediaBounds={gbifMediaBounds}
                                             isSpeciesNameLoading={gbif.namesLoading && (!species.commonName || !species.scientificName)}
                                             onShowSpeciesLayer={onShowSpeciesLayer}
+                                            onOpenObservations={(selection) => openObservations(selection)}
                                             activeSpeciesLayer={activeSpeciesLayer}
                                             onClearSpeciesLayer={onClearSpeciesLayer}
                                         />
