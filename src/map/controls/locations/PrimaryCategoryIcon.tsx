@@ -3,18 +3,19 @@ import type { LocationTabName } from '../../locationUtils';
 import styles from './LocationFeatureDetails.module.css';
 
 type PrimaryCategoryIconProps = {
-    tabLabel: LocationTabName;
+    tabLabel: LocationTabName | 'All';
+    className?: string;
 }
 
-export function PrimaryCategoryIcon({ tabLabel }: Readonly<PrimaryCategoryIconProps>) {
-    const iconByTab: Record<LocationTabName, LucideIcon> = {
+export function PrimaryCategoryIcon({ tabLabel, className }: Readonly<PrimaryCategoryIconProps>) {
+    const iconByTab: Partial<Record<LocationTabName | 'All', LucideIcon>> = {
         Outings: Footprints,
         Spots: Binoculars,
-        Paths: Route,
+        Routes: Route,
         Points: Telescope
     };
 
     const Icon = iconByTab[tabLabel] ?? MapPin;
 
-    return <Icon className={styles.cardNavIcon} aria-hidden='true' />;
+    return <Icon className={className ?? styles.cardNavIcon} aria-hidden='true' />;
 }

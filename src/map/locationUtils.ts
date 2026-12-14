@@ -3,7 +3,7 @@ import { LatLngBounds, type LatLngExpression, type Map as LeafletMap } from 'lea
 import { ASTRA_PATH, getBasePathname, joinPath, TIDES_PATH } from '../appRouting';
 import type { FeatureProps } from './geojson/types';
 
-export type LocationTabName = 'Outings' | 'Spots' | 'Paths' | 'Points';
+export type LocationTabName = 'Outings' | 'Spots' | 'Routes' | 'Points';
 
 export type LocationSource = {
     tab: LocationTabName;

@@ -12,8 +12,8 @@ export const baseLayerNames = ['Google Maps - Street', 'Google Maps - Hybrid', '
 export const defaultLayerState: LayerState = {
     baseLayer: 'Google Maps - Street',
     overlays: {
-        'Birding Loops': true,
-        'Birding Points of Interest': true,
+        'Birding Routes': true,
+        'Birding Points': true,
         'Birding Spots': true,
         'Birding Outings': true
     }
@@ -28,11 +28,26 @@ export function getInitialLayerState(): LayerState {
 
     try {
         const parsed = JSON.parse(raw) as Partial<LayerState>;
+        const parsedOverlays = parsed.overlays ?? {};
         return {
             baseLayer: baseLayerNames.includes(String(parsed.baseLayer)) ? String(parsed.baseLayer) : defaultLayerState.baseLayer,
             overlays: {
-                ...defaultLayerState.overlays,
-                ...(parsed.overlays ?? {})
+                'Birding Routes': typeof parsedOverlays['Birding Routes'] === 'boolean'
+                    ? parsedOverlays['Birding Routes']
+                    : typeof parsedOverlays['Birding Loops'] === 'boolean'
+                        ? parsedOverlays['Birding Loops']
+                        : defaultLayerState.overlays['Birding Routes'],
+                'Birding Points': typeof parsedOverlays['Birding Points'] === 'boolean'
+                    ? parsedOverlays['Birding Points']
+                    : typeof parsedOverlays['Birding Points of Interest'] === 'boolean'
+                        ? parsedOverlays['Birding Points of Interest']
+                        : defaultLayerState.overlays['Birding Points'],
+                'Birding Spots': typeof parsedOverlays['Birding Spots'] === 'boolean'
+                    ? parsedOverlays['Birding Spots']
+                    : defaultLayerState.overlays['Birding Spots'],
+                'Birding Outings': typeof parsedOverlays['Birding Outings'] === 'boolean'
+                    ? parsedOverlays['Birding Outings']
+                    : defaultLayerState.overlays['Birding Outings']
             }
         };
     }

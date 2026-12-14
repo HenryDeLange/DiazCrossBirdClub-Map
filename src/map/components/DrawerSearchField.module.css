@@ -14,7 +14,7 @@
 
 .searchRow:focus-within { border-color: var(--action-color); }
 
-.filters { flex: 0 1 18rem; width: 18rem; min-width: 12rem; margin: 0; }
+.filters { flex: 1 1 18rem; width: auto; max-width: none; min-width: 12rem; height: 2.5rem; min-height: 2.5rem; margin: 0; }
 .panel { margin: 0; }
 
 .searchIcon {

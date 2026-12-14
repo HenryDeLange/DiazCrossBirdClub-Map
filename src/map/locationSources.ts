@@ -1,5 +1,5 @@
 import { outings } from './geojson/outings';
-import { paths } from './geojson/paths';
+import { routes } from './geojson/routes';
 import { points } from './geojson/points';
 import { spots } from './geojson/spots';
 import type { LocationSource } from './locationUtils';
@@ -7,6 +7,6 @@ import type { LocationSource } from './locationUtils';
 export const locationSources: LocationSource[] = [
     { tab: 'Outings', collections: outings },
     { tab: 'Spots', collections: spots },
-    { tab: 'Paths', collections: paths },
+    { tab: 'Routes', collections: routes },
     { tab: 'Points', collections: points }
 ];

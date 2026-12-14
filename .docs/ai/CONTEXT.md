@@ -12,7 +12,7 @@ DiazCrossBirdClub-Map is a Vite + React 19 + TypeScript PWA for exploring Diaz C
 
 ## Source Layout
 
-- `src/map/`: map orchestration, controls, feature rendering, static GeoJSON, and persisted layer modules. GeoJSON is grouped under `geojson/{outings,paths,points,spots}`; `features/` handles styles, labels, and popups; `layers/` contains `GenericGeoJSONLayer`, `SpeciesOccurrenceLayer`, `layerState`, and `LayerStateSync`.
+- `src/map/`: map orchestration, controls, feature rendering, static GeoJSON, and persisted layer modules. GeoJSON is grouped under `geojson/{outings,routes,points,spots}`; `features/` handles styles, labels, and popups; `layers/` contains `GenericGeoJSONLayer`, `SpeciesOccurrenceLayer`, `layerState`, and `LayerStateSync`.
 - `src/map/controls/locations/`: location search/tabs, feature details, astronomy summaries, category icons, sharing, and location types. `controls/species/` contains iNaturalist observation hooks, types, and cards; its species and photo grids are virtualized, and iNaturalist/GBIF API calls use a shared adaptive per-origin request queue.
 - `src/calculations/components/`: shared `DateLocationInputs`, its date/coordinate subcomponents, and coordinate/date utilities used by both calculation pages. Astra uses five-decimal coordinates; Tides rounds coordinates to one decimal for station lookup.
 - `src/calculations/astra/`: `AstraPage.tsx`, focused page components, `sunTimes.ts`, and `AstraPage.module.css`. The page works standalone or embedded and renders the SVG solar, birding, moonlight, current-time, and outer event-time rings. Event indicators are grouped upright icon/time units placed by minute-of-day angle.

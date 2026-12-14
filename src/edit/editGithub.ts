@@ -4,7 +4,7 @@ import type { FeatureProps } from '../map/geojson/types';
 export const repositoryOwner = 'HenryDeLange';
 export const repositoryName = 'DiazCrossBirdClub-Map';
 export const defaultBranch = 'main';
-type LocationType = 'outings' | 'paths' | 'points' | 'spots';
+type LocationType = 'outings' | 'routes' | 'points' | 'spots';
 type GeoCollection = FeatureCollection<Geometry, FeatureProps>;
 
 export type GitHubGeoJsonFile = {

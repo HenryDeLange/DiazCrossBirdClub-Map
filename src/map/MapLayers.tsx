@@ -1,7 +1,7 @@
 import { memo, useEffect, useState } from 'react';
 import { LayerGroup, LayersControl, TileLayer, useMap } from 'react-leaflet';
 import { outings } from './geojson/outings';
-import { paths } from './geojson/paths';
+import { routes } from './geojson/routes';
 import { points } from './geojson/points';
 import { spots } from './geojson/spots';
 import { GenericGeoJSONLayer, SpotNameLabels } from './layers/GenericGeoJSONLayer';
@@ -67,18 +67,18 @@ export const MapLayers = memo(function MapLayers({ isDarkMode, layerState, onLay
                         subdomains={subdomains}
                     />
                 </LayersControl.BaseLayer>
-                <LayersControl.Overlay name='Birding Loops' checked={layerState.overlays['Birding Loops']}>
+                <LayersControl.Overlay name='Birding Routes' checked={layerState.overlays['Birding Routes']}>
                     <LayerGroup>
-                        {paths.map((layer, index) => (
+                        {routes.map((layer, index) => (
                             <GenericGeoJSONLayer
                                 key={index}
                                 layer={layer}
-                                onTextMarkerClick={(searchText) => onTextMarkerClick(searchText, 'Paths')}
+                                onTextMarkerClick={(searchText) => onTextMarkerClick(searchText, 'Routes')}
                             />
                         ))}
                     </LayerGroup>
                 </LayersControl.Overlay>
-                <LayersControl.Overlay name='Birding Points of Interest' checked={layerState.overlays['Birding Points of Interest']}>
+                <LayersControl.Overlay name='Birding Points' checked={layerState.overlays['Birding Points']}>
                     <LayerGroup>
                         {points.map((layer, index) => (
                             <GenericGeoJSONLayer

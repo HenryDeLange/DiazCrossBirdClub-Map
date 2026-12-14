@@ -49,7 +49,7 @@ export const LocationFeatureGroup = memo(function LocationFeatureGroup({
                         <div className={styles.groupHeaderMain}>
                             <button
                                 type='button'
-                                className={styles.categoryBadge}
+                                className={`${styles.categoryBadge} ${isExpanded ? styles.categoryBadgeExpanded : ''}`}
                                 title={`${isExpanded ? 'Collapse' : 'Expand'} ${tab} category`}
                                 aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${headingName}`}
                                 aria-expanded={isExpanded}
@@ -152,12 +152,21 @@ export const LocationFeatureGroup = memo(function LocationFeatureGroup({
                     </div>
                 </div>
             )}
-            {isExpanded && group.items.length > 0 && (
-                <ul id={itemsId} className={styles.groupItems}>
-                    {group.items.map((item) => (
-                        <LocationFeatureItem key={`${item.featureIndex}_${item.feature.properties.name}_${item.feature.id ?? 'unknown'}`} item={item} onClose={onClose} />
-                    ))}
-                </ul>
+            {group.items.length > 0 && (
+                <div
+                    id={itemsId}
+                    className={`${styles.groupItemsWrap} ${isExpanded ? styles.groupItemsWrapExpanded : ''}`}
+                    aria-hidden={!isExpanded}
+                    inert={!isExpanded}
+                >
+                    <div className={styles.groupItemsInner}>
+                        <ul className={styles.groupItems}>
+                            {group.items.map((item) => (
+                                <LocationFeatureItem key={`${item.featureIndex}_${item.feature.properties.name}_${item.feature.id ?? 'unknown'}`} item={item} onClose={onClose} />
+                            ))}
+                        </ul>
+                    </div>
+                </div>
             )}
         </div>
     );

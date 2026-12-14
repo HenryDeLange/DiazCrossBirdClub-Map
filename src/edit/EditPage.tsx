@@ -31,7 +31,7 @@ type ActiveDocument = {
     type: LocationType;
 }
 
-const locationTypes: LocationType[] = ['outings', 'paths', 'points', 'spots'];
+const locationTypes: LocationType[] = ['outings', 'routes', 'points', 'spots'];
 const minimumDesktopPanelWidth = 18 * 16;
 const defaultDesktopPanelWidth = 23 * 16;
 const minimumMobilePanelHeight = 14 * 16;
@@ -39,7 +39,7 @@ const minimumFeatureListHeight = 6 * 16;
 const defaultFeatureListHeight = 13 * 16;
 const locationTabByType: Record<LocationType, LocationTabName> = {
     outings: 'Outings',
-    paths: 'Paths',
+    routes: 'Routes',
     points: 'Points',
     spots: 'Spots'
 };
@@ -277,7 +277,7 @@ export default function EditPage() {
         const fileName = `${toCamelCase(name)}.json`;
         const path = `src/assets/geojson/${newLocationType}/${fileName}`;
         if (files.some((file) => file.path === path)) {
-            setError(`A file named ${fileName} already exists in ${newLocationType}.`);
+            setError(`A file named ${fileName} already exists in ${locationTabByType[newLocationType].toLowerCase()}.`);
             return;
         }
 
@@ -565,7 +565,7 @@ export default function EditPage() {
     const canDemoteTitleToSpot = activeDocument !== null
         && (activeDocument.features.length === 1
             || activeDocument.features.some((item, index) => index !== selectedFeature && item.geometry.type === 'Point'));
-    const typeLabel = activeDocument ? capitalize(activeDocument.type) : '';
+    const typeLabel = activeDocument ? locationTabByType[activeDocument.type] : '';
     const editorErrors = editorMode === 'raw' ? rawErrors : validation.errors;
 
     return (
@@ -751,7 +751,7 @@ export default function EditPage() {
                                 <label className={styles.field}>
                                     <span>Location type</span>
                                     <select value={newLocationType} onChange={(event) => setNewLocationType(event.target.value as LocationType)}>
-                                        {locationTypes.map((type) => <option value={type} key={type}>{capitalize(type)}</option>)}
+                                        {locationTypes.map((type) => <option value={type} key={type}>{locationTabByType[type]}</option>)}
                                     </select>
                                 </label>
                                 <label className={styles.field}>
@@ -851,9 +851,6 @@ function serializeFeatures(features: EditorFeature[]): string {
     return `${JSON.stringify(collection, null, 2)}\n`;
 }
 
-function capitalize(value: string): string {
-    return value.slice(0, 1).toUpperCase() + value.slice(1);
-}
 
 function toCamelCase(value: string): string {
     const words = value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').match(/[a-zA-Z0-9]+/g) ?? [];
