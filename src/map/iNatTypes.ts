@@ -18,6 +18,7 @@ export type INatTaxon = {
     default_photo?: INatPhoto;
     taxon_photos?: INatTaxonPhoto[] | null;
     conservation_status?: INatConservationStatus;
+    globalSearch?: boolean;
 }
 
 export type INatTaxonPhoto = {

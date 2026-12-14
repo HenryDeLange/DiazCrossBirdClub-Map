@@ -261,7 +261,7 @@ export function GBIFSpeciesCard({ species, mediaBounds, isSpeciesNameLoading, on
                     className={styles.gbifOccurrenceCount}
                     onClick={() => onOpenObservations(speciesLayer)}
                 >
-                    {species.occurrenceCount.toLocaleString()} occurrences
+                    {species.globalSearch ? 'View observations' : `${species.occurrenceCount.toLocaleString()} occurrences`}
                 </button>
                 <SpeciesCardActions
                     attribution={selectedImage?.attribution}

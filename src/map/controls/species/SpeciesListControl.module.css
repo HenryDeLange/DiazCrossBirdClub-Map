@@ -31,6 +31,90 @@
 .nameLoadError { padding: 0.3rem 0.75rem; color: var(--drawer-muted); font-size: 0.82rem; text-align: center; }
 .nameLoadError { color: var(--drawer-text); }
 .nameLoadError button { margin-inline-start: 0.5rem; }
+.searchEmpty {
+    display: grid;
+    min-height: 8rem;
+    place-items: center;
+    align-content: center;
+    gap: 0.65rem;
+    padding: 1rem;
+    color: var(--drawer-muted);
+    font-size: 0.9rem;
+    text-align: center;
+}
+
+.globalSearchActions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.4rem 0.75rem;
+}
+
+.globalSearchButton {
+    padding: 0.25rem 0.35rem;
+    border: 0;
+    border-radius: 0.3rem;
+    background: transparent;
+    color: var(--drawer-muted);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.globalSearchButton {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.globalSearchButton svg {
+    width: 0.95rem;
+    height: 0.95rem;
+    flex: 0 0 auto;
+}
+
+.globalSearchButton:hover,
+.globalSearchButton:focus-visible {
+    color: var(--action-color);
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+}
+
+.globalSearchButton:focus-visible {
+    outline: 2px solid var(--action-color);
+    outline-offset: 2px;
+}
+
+.globalSearchPrompt {
+    display: grid;
+    place-items: center;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.35rem 0.5rem 0.5rem;
+    border: 0;
+    border-radius: 0.4rem;
+    background: transparent;
+    color: var(--drawer-muted);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.globalSearchPrompt svg {
+    width: 2.5rem;
+    height: 2.5rem;
+}
+
+.globalSearchPrompt:hover,
+.globalSearchPrompt:focus-visible {
+    color: var(--action-color);
+}
+
+.globalSearchPrompt:focus-visible {
+    outline: 2px solid var(--action-color);
+    outline-offset: 2px;
+}
+
 .headerActionPlaceholder { visibility: hidden; pointer-events: none; }
 .sourceToggle { display: inline-flex; flex-shrink: 0; align-items: center; gap: 0.15rem; padding: 0.15rem; border: 1px solid var(--control-border); border-radius: 0.45rem; background: var(--drawer-bg); }
 .sourceButton { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; padding: 0.35rem; border: 1px solid transparent; border-radius: 0.3rem; background: transparent; cursor: pointer; }

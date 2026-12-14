@@ -108,7 +108,7 @@ export function INatSpeciesCard({ speciesCount, commonName, onShowSpeciesLayer, 
                             className={styles.cardCount}
                             onClick={() => onOpenObservations(speciesLayer)}
                         >
-                            {speciesCount.count.toLocaleString()} observations
+                            {speciesCount.taxon.globalSearch ? 'View observations' : `${speciesCount.count.toLocaleString()} observations`}
                         </button>
                     )}
                     <SpeciesCardActions

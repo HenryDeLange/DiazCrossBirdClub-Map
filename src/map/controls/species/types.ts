@@ -6,6 +6,7 @@ export type GbifSpecies = {
     scientificName?: string;
     occurrenceCount: number;
     conservationStatus?: INatConservationStatus;
+    globalSearch?: boolean;
 }
 
 export type GbifSpeciesDetails = {

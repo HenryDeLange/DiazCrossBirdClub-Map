@@ -1,4 +1,4 @@
-import { Bird, Book, BookA, ExternalLink, Printer } from 'lucide-react';
+import { Bird, Book, BookA, ExternalLink, Printer, SearchSparkles } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMap } from 'react-leaflet';
@@ -18,6 +18,7 @@ import styles from './SpeciesListControl.module.css';
 import { VirtualizedGrid } from './VirtualizedGrid';
 import type { CommonNameLanguage, GbifSpecies, SpeciesLayerSelection, SpeciesListControlProps } from './types';
 import { useGbifSpeciesChecklist } from './useGbifSpeciesChecklist';
+import { useGlobalSpeciesSearch } from './useGlobalSpeciesSearch';
 import { useSpeciesObservations } from './useSpeciesObservations';
 
 const speciesGridSourceStorageKey = 'speciesGridSource';
@@ -38,8 +39,13 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
     const [searchInput, setSearchInput] = useState(initialSearchQuery ?? '');
     const [debouncedSearchInput] = useDebounceValue(searchInput, 300);
     const [isPrintViewOpen, setIsPrintViewOpen] = useState(false);
-    const inat = useSpeciesObservations(map, isOpen && source === 'inat', commonNameLanguage);
-    const gbif = useGbifSpeciesChecklist(map, isOpen && source === 'gbif');
+    const [globalSearch, setGlobalSearch] = useState<{ query: string; source: 'inat' | 'gbif' } | null>(null);
+    const normalizedSearch = debouncedSearchInput.trim().toLowerCase();
+    const isGlobalSearch = normalizedSearch.length > 0
+        && globalSearch?.query === normalizedSearch
+        && globalSearch.source === source;
+    const inat = useSpeciesObservations(map, isOpen && source === 'inat' && !isGlobalSearch, commonNameLanguage);
+    const gbif = useGbifSpeciesChecklist(map, isOpen && source === 'gbif' && !isGlobalSearch);
     const isINat = source === 'inat';
     const inatData = inat.data;
     const gbifData = gbif.data;
@@ -52,14 +58,23 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
     const currentCommonNameLanguage = commonNameLanguage === 'af' ? 'Afrikaans' : 'English';
     const nextCommonNameLanguage = commonNameLanguage === 'af' ? 'English' : 'Afrikaans';
     const commonNameLanguageLabel = `${currentCommonNameLanguage} common names. Switch to ${nextCommonNameLanguage}.`;
+    const handleSearchChange = (value: string) => {
+        setSearchInput(value);
+        setGlobalSearch(null);
+    };
     const openObservations = (selection: SpeciesLayerSelection) => {
         const bounds = map.getBounds();
         const geometry = `POLYGON((${bounds.getWest()} ${bounds.getSouth()},${bounds.getEast()} ${bounds.getSouth()},${bounds.getEast()} ${bounds.getNorth()},${bounds.getWest()} ${bounds.getNorth()},${bounds.getWest()} ${bounds.getSouth()}))`;
         onOpenObservations(selection, geometry, isINat ? 'inat' : 'gbif');
     };
 
-    const normalizedSearch = debouncedSearchInput.trim().toLowerCase();
     const searchTerms = useMemo(() => normalizedSearch.split(/\s+/).filter(Boolean), [normalizedSearch]);
+    const globalResults = useGlobalSpeciesSearch(
+        source,
+        normalizedSearch,
+        commonNameLanguage,
+        isOpen && isGlobalSearch
+    );
 
     useLayoutEffect(() => {
         scrollContainerRef.current?.scrollTo(0, 0);
@@ -104,6 +119,12 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
             );
         });
     }, [gbifData, normalizedSearch, searchTerms]);
+    const displayedINatResults = isGlobalSearch ? globalResults.inatResults : filteredINatResults;
+    const displayedGbifResults = isGlobalSearch ? globalResults.gbifResults : filteredGbifResults;
+    const displayedCount = isINat ? displayedINatResults.length : displayedGbifResults.length;
+    const titleCount = isGlobalSearch ? displayedCount : currentCount;
+    const resultLoading = isGlobalSearch ? globalResults.loading : loading;
+    const resultError = isGlobalSearch ? globalResults.error : error;
 
     const printableSpecies = useMemo(() => (isINat
         ? (inatData?.results ?? []).map((species) => ({
@@ -114,11 +135,12 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
             commonName: species.commonName || `GBIF taxon ${species.speciesKey}`,
             scientificName: species.scientificName || `Taxon ${species.speciesKey}`
         }))).sort((first, second) => first.commonName.localeCompare(second.commonName)), [commonNameLanguage, gbifData, inatData, isINat]);
-    const checklistNamesPending = isINat ? inat.localizedNamesLoading : gbif.namesLoading;
-    const checklistNamesError = isINat
+    const checklistNamesPending = !isGlobalSearch && (isINat ? inat.localizedNamesLoading : gbif.namesLoading);
+    const checklistNamesError = !isGlobalSearch && (isINat
         ? commonNameLanguage === 'af' && inat.localizedNamesError
-        : gbif.namesError;
-    const hasChecklistData = !loading
+        : gbif.namesError);
+    const hasChecklistData = !isGlobalSearch
+        && !loading
         && !error
         && !checklistNamesPending
         && printableSpecies.length > 0
@@ -194,13 +216,13 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
                     <div className={styles.drawerTitle}>
                         <span className={styles.desktopTitle}>{title}</span>
                         <span className={styles.mobileTitle}>{mobileTitle}</span>
-                        {currentCount !== undefined && (
+                        {titleCount !== undefined && (
                             <span
                                 className={styles.speciesCount}
-                                aria-label={`${currentCount.toLocaleString()} ${currentCount === 1 ? 'bird' : 'birds'}`}
+                                aria-label={`${titleCount.toLocaleString()} ${isGlobalSearch ? (titleCount === 1 ? 'taxon' : 'taxa') : (titleCount === 1 ? 'bird' : 'birds')}`}
                             >
-                                {currentCount.toLocaleString()}
-                                <span className={styles.countUnit}>{currentCount === 1 ? ' bird' : ' birds'}</span>
+                                {titleCount.toLocaleString()}
+                                <span className={styles.countUnit}>{isGlobalSearch ? (titleCount === 1 ? ' taxon' : ' taxa') : (titleCount === 1 ? ' bird' : ' birds')}</span>
                             </span>
                         )}
                     </div>
@@ -266,7 +288,7 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
                         <div className={styles.searchField}>
                             <DrawerSearchField
                                 ariaLabel='Search species by common or scientific name'
-                                onChange={setSearchInput}
+                                onChange={handleSearchChange}
                                 placeholder='common / scientific name'
                                 value={searchInput}
                                 variant='panel'
@@ -278,7 +300,7 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
                                 className={styles.sourceButton}
                                 aria-label='iNaturalist species'
                                 aria-pressed={isINat}
-                                onClick={() => setSource('inat')}
+                                onClick={() => { setGlobalSearch(null); setSource('inat'); }}
                                 title='iNaturalist'
                             >
                                 <img src={inatLogo} alt='' aria-hidden='true' />
@@ -288,7 +310,7 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
                                 className={styles.sourceButton}
                                 aria-label='GBIF species'
                                 aria-pressed={!isINat}
-                                onClick={() => setSource('gbif')}
+                                onClick={() => { setGlobalSearch(null); setSource('gbif'); }}
                                 title='GBIF'
                             >
                                 <img src={gbifLogo} alt='' aria-hidden='true' />
@@ -319,20 +341,47 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
                             </button>
                         </div>
                     )}
-                    {loading && !error && (
-                        <div className={drawerStyles.empty}>{isINat ? 'Loading species...' : 'Loading GBIF checklist...'}</div>
+                    {resultLoading && !resultError && (
+                        <div className={drawerStyles.empty}>{isGlobalSearch ? 'Searching globally...' : isINat ? 'Loading species...' : 'Loading GBIF checklist...'}</div>
                     )}
-                    {error && (
+                    {resultError && !isGlobalSearch && (
                         <div className={drawerStyles.empty}>{isINat ? 'Bird observations could not be loaded right now.' : 'The GBIF checklist could not be loaded right now.'}</div>
                     )}
-                    {!loading && !error && (isINat ? inatData : gbifData) && (isINat ? filteredINatResults.length : filteredGbifResults.length) === 0 && (
-                        <div className={drawerStyles.empty}>{currentCount === 0 ? 'No bird species were found in the visible map area.' : 'No species match your search.'}</div>
+                    {!resultLoading && !resultError && !isGlobalSearch && (isINat ? inatData : gbifData) && (isINat ? filteredINatResults.length : filteredGbifResults.length) === 0 && (
+                        <div className={styles.searchEmpty}>
+                            <span>{currentCount === 0
+                                ? 'No bird species were found in the visible map area.'
+                                : 'No species match your search in the visible map area.'}</span>
+                            {normalizedSearch && (
+                                <button
+                                    type='button'
+                                    className={styles.globalSearchPrompt}
+                                    onClick={() => setGlobalSearch({ query: normalizedSearch, source })}
+                                >
+                                    <SearchSparkles aria-hidden='true' />
+                                    <span>Search globally</span>
+                                </button>
+                            )}
+                        </div>
                     )}
-                    {!loading && !error && (isINat ? filteredINatResults.length : filteredGbifResults.length) > 0 && (
+                    {isGlobalSearch && !resultLoading && resultError && (
+                        <div className={styles.searchEmpty} role='alert'>
+                            <span>The global species search could not be completed.</span>
+                            <div className={styles.globalSearchActions}>
+                                <button type='button' className={styles.globalSearchButton} onClick={globalResults.retry}>Retry global search</button>
+                            </div>
+                        </div>
+                    )}
+                    {isGlobalSearch && !resultLoading && !resultError && displayedCount === 0 && (
+                        <div className={styles.searchEmpty}>
+                            <span>No taxa match this search globally either.</span>
+                        </div>
+                    )}
+                    {!resultLoading && !resultError && displayedCount > 0 && (
                         isINat
                             ? (
                                 <VirtualizedGrid
-                                    items={filteredINatResults}
+                                    items={displayedINatResults}
                                     scrollElementRef={scrollContainerRef}
                                     layout='species'
                                     className={styles.grid}
@@ -355,7 +404,7 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
                             )
                             : (
                                 <VirtualizedGrid
-                                    items={filteredGbifResults}
+                                    items={displayedGbifResults}
                                     scrollElementRef={scrollContainerRef}
                                     layout='species'
                                     className={styles.grid}
