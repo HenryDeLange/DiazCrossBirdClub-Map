@@ -229,17 +229,19 @@
 }
 
 .tides-reset-time {
-    display: inline-grid;
-    place-items: center;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
     flex-shrink: 0;
-    width: 1.4rem;
-    height: 1.4rem;
+    width: auto;
+    height: auto;
     padding: 0;
     border: 0;
-    border-radius: 50%;
+    border-radius: 0.25rem;
     background: transparent;
     color: var(--tides-muted);
     cursor: pointer;
+    text-align: left;
 }
 
 .tides-reset-time:hover,
@@ -249,17 +251,19 @@
 }
 
 .tides-jump-to-time {
-    display: inline-grid;
-    place-items: center;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
     flex-shrink: 0;
-    width: 1.4rem;
-    height: 1.4rem;
+    width: auto;
+    height: auto;
     padding: 0;
     border: 0;
-    border-radius: 50%;
+    border-radius: 0.25rem;
     background: transparent;
     color: var(--tides-muted);
     cursor: pointer;
+    text-align: left;
 }
 
 .tides-jump-to-time:hover,

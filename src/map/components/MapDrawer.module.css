@@ -95,7 +95,7 @@
     .tabSelect:focus-visible { outline: 2px solid var(--action-color); outline-offset: 2px; }
     .tabSelectIcon { display: block; width: 1rem; height: 1rem; flex-shrink: 0; color: var(--drawer-muted); }
     .tabSelectChevron { display: block; position: absolute; right: 0.55rem; width: 1rem; height: 1rem; flex-shrink: 0; color: var(--drawer-muted); pointer-events: none; }
-    .tabSelectOptions { position: absolute; top: calc(100% + 0.35rem); right: 0; z-index: 20; display: grid; width: 10.5rem; box-sizing: border-box; gap: 0.2rem; padding: 0.35rem; border: 1px solid var(--control-border); border-radius: 0.45rem; background: var(--drawer-bg); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28); }
+    .tabSelectOptions { position: absolute; top: calc(100% + 0.35rem); left: 0; z-index: 20; display: grid; width: 100%; box-sizing: border-box; gap: 0.2rem; padding: 0.35rem; border: 1px solid var(--control-border); border-radius: 0.45rem; background: var(--drawer-bg); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28); }
     .tabSelectOption { display: flex; align-items: center; gap: 0.55rem; width: 100%; min-height: 2.5rem; box-sizing: border-box; padding: 0.45rem 0.55rem; border: 1px solid transparent; border-radius: 0.35rem; background: transparent; color: var(--drawer-text); font: inherit; font-size: 0.95rem; font-weight: 700; text-align: left; cursor: pointer; }
     .tabSelectOptionIcon { display: block; width: 1.1rem; height: 1.1rem; flex-shrink: 0; color: var(--drawer-muted); }
     .tabSelectOptionActive { border-color: var(--control-border); background: var(--drawer-card); color: var(--action-color); }

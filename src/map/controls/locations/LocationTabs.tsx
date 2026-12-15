@@ -45,17 +45,19 @@ export const LocationTabs = memo(function LocationTabs({ tabs, allContent, initi
         };
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
                 setIsTypeMenuOpen(false);
                 typeMenuRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
             }
         };
 
-        document.addEventListener('pointerdown', handlePointerDown);
+        document.addEventListener('pointerdown', handlePointerDown, true);
         document.addEventListener('keydown', handleKeyDown);
         typeMenuRef.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus();
 
         return () => {
-            document.removeEventListener('pointerdown', handlePointerDown);
+            document.removeEventListener('pointerdown', handlePointerDown, true);
             document.removeEventListener('keydown', handleKeyDown);
         };
     }, [isTypeMenuOpen]);

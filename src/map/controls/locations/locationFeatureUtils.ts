@@ -62,18 +62,7 @@ function matchesQuery(feature: Feature<Geometry, FeatureProps> | null, query: st
         return false;
     }
 
-    const searchableText = [
-        feature.properties.name,
-        feature.properties.description,
-        feature.properties.linkMap,
-        feature.properties.linkDocument,
-        feature.properties.linkWeb,
-    ]
-        .filter((value): value is string => Boolean(value))
-        .join(' ')
-        .toLowerCase();
-
-    return searchableText.includes(query);
+    return feature.properties.name?.trim().toLowerCase().includes(query) ?? false;
 }
 
 export function getFeatureLink(feature: Feature<Geometry, FeatureProps>, kind: 'map' | 'document' | 'web') {

@@ -22,15 +22,19 @@ export const TideCurrentPanel = memo(function TideCurrentPanel({ currentTide, no
         <section className={styles.tidesCurrentPanel} aria-label='Current, next, and following tide' aria-live='polite'>
             <div className={styles.tidesCurrentRow}>
                 <div className={styles.tidesCurrentTime}>
-                    {nowAdjusted ? (
-                        <button type='button' className={styles.tidesResetTime} onClick={onResetTime} aria-label='Reset to current time' title='Reset to current time'><RotateCcw aria-hidden='true' /></button>
-                    ) : (
-                        <Clock3 aria-hidden='true' />
-                    )}
-                    <div className={styles.tidesCurrentDetails}>
-                        <span>{nowAdjusted ? 'Time' : 'Now'}</span>
-                        <strong>{formatTideTime(now, currentTide.timeZone)}</strong>
-                    </div>
+                    <button
+                        type='button'
+                        className={styles.tidesResetTime}
+                        onClick={onResetTime}
+                        aria-label='Reset to current time'
+                        title='Reset to current time'
+                    >
+                        {nowAdjusted ? <RotateCcw aria-hidden='true' /> : <Clock3 aria-hidden='true' />}
+                        <div className={styles.tidesCurrentDetails}>
+                            <span>{nowAdjusted ? 'Time' : 'Now'}</span>
+                            <strong>{formatTideTime(now, currentTide.timeZone)}</strong>
+                        </div>
+                    </button>
                 </div>
                 <div className={`${styles.tidesCurrentDirection} ${currentTide.incoming ? styles.tidesCurrentDirectionIncoming : styles.tidesCurrentDirectionOutgoing}`}>
                     <div className={styles.tidesCurrentDetails}><span>{currentTide.incoming ? 'Incoming' : 'Outgoing'}</span><strong>{formatLevel(currentTide.level)} m</strong></div>
@@ -47,8 +51,8 @@ export const TideCurrentPanel = memo(function TideCurrentPanel({ currentTide, no
                         title='Show next tide on graph'
                     >
                         <Clock3 aria-hidden='true' />
+                        <div className={styles.tidesCurrentDetails}><span>Next</span><strong>{formatTideTime(currentTide.nextTide.time, currentTide.nextTide.timeZone)}</strong></div>
                     </button>
-                    <div className={styles.tidesCurrentDetails}><span>Next</span><strong>{formatTideTime(currentTide.nextTide.time, currentTide.nextTide.timeZone)}</strong></div>
                 </div>
                 <div className={`${styles.tidesNextTide} ${currentTide.nextTide.high ? styles.tidesCurrentDirectionIncoming : styles.tidesCurrentDirectionOutgoing}`}>
                     <div className={styles.tidesCurrentDetails}><span>{currentTide.nextTide.high ? 'High' : 'Low'}</span><strong>{formatLevel(currentTide.nextTide.level)} m</strong></div>
@@ -66,8 +70,8 @@ export const TideCurrentPanel = memo(function TideCurrentPanel({ currentTide, no
                             title='Show following tide on graph'
                         >
                             <Clock3 aria-hidden='true' />
+                            <div className={styles.tidesCurrentDetails}><span>Following</span><strong>{formatTideTime(followingTide.time, followingTide.timeZone)}</strong></div>
                         </button>
-                        <div className={styles.tidesCurrentDetails}><span>Following</span><strong>{formatTideTime(followingTide.time, followingTide.timeZone)}</strong></div>
                     </div>
                     <div className={`${styles.tidesNextTide} ${followingTide.high ? styles.tidesCurrentDirectionIncoming : styles.tidesCurrentDirectionOutgoing}`}>
                         <div className={styles.tidesCurrentDetails}><span>{followingTide.high ? 'High' : 'Low'}</span><strong>{formatLevel(followingTide.level)} m</strong></div>

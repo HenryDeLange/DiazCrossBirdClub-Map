@@ -123,6 +123,7 @@ export default function BirdingMap() {
     const [drawerBackTarget, setDrawerBackTarget] = useState<OpenDrawer>(null);
     const openDrawerRef = useRef<OpenDrawer>(openDrawer);
     const drawerHistoryEntryRef = useRef(false);
+    const nestedDrawerHistoryEntryRef = useRef(false);
     const speciesLayerMatchControllerRef = useRef<AbortController | null>(null);
     const observationMatchControllerRef = useRef<AbortController | null>(null);
     const speciesLayerGenerationRef = useRef(0);
@@ -186,9 +187,16 @@ export default function BirdingMap() {
         if (current === null && typeof window !== 'undefined') {
             window.history.pushState({ ...window.history.state, drawer }, '', window.location.href);
             drawerHistoryEntryRef.current = true;
+            nestedDrawerHistoryEntryRef.current = false;
+        }
+        else if ((current === 'locations' || current === 'inat') && typeof window !== 'undefined') {
+            window.history.pushState({ ...window.history.state, drawer }, '', window.location.href);
+            drawerHistoryEntryRef.current = true;
+            nestedDrawerHistoryEntryRef.current = true;
         }
         else if (typeof window !== 'undefined') {
             window.history.replaceState({ ...window.history.state, drawer }, '', window.location.href);
+            nestedDrawerHistoryEntryRef.current = false;
         }
 
         setOpenDrawer(drawer);
@@ -221,6 +229,7 @@ export default function BirdingMap() {
 
     const closeDrawer = useCallback(() => {
         closeOpenDrawerState();
+        nestedDrawerHistoryEntryRef.current = false;
 
         if (drawerHistoryEntryRef.current && typeof window !== 'undefined') {
             window.history.replaceState({ ...window.history.state, drawer: null }, '', window.location.href);
@@ -440,6 +449,15 @@ export default function BirdingMap() {
             return;
         }
 
+        if (typeof window !== 'undefined') {
+            window.history.replaceState({ ...window.history.state, drawer: drawerBackTarget }, '', window.location.href);
+            if (nestedDrawerHistoryEntryRef.current) {
+                nestedDrawerHistoryEntryRef.current = false;
+                setOpenDrawer(drawerBackTarget);
+                window.history.back();
+                return;
+            }
+        }
         setOpenDrawer(drawerBackTarget);
         setDrawerBackTarget(null);
     }, [closeDrawer, drawerBackTarget]);
@@ -545,6 +563,18 @@ export default function BirdingMap() {
 
         const onPopState = (event: PopStateEvent) => {
             if (event.state?.drawer === openDrawerRef.current) {
+                nestedDrawerHistoryEntryRef.current = false;
+                setDrawerBackTarget(null);
+                return;
+            }
+
+            if (drawerBackTarget !== null && openDrawerRef.current !== null) {
+                nestedDrawerHistoryEntryRef.current = false;
+                setOpenDrawer(drawerBackTarget);
+                setDrawerBackTarget(null);
+                if (typeof window !== 'undefined') {
+                    window.history.replaceState({ ...window.history.state, drawer: drawerBackTarget }, '', window.location.href);
+                }
                 return;
             }
 
@@ -560,7 +590,7 @@ export default function BirdingMap() {
         return () => {
             window.removeEventListener('popstate', onPopState);
         };
-    }, [closeOpenDrawerState, openDrawer]);
+    }, [closeOpenDrawerState, drawerBackTarget, handleDrawerBack, openDrawer]);
 
     useEffect(() => {
         localStorage.setItem('mapLayerState', JSON.stringify(layerState));
@@ -577,7 +607,13 @@ export default function BirdingMap() {
 
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Escape' && openDrawerRef.current !== null) {
-                closeDrawer();
+                event.preventDefault();
+                event.stopPropagation();
+                if (drawerBackTarget !== null) {
+                    handleDrawerBack();
+                } else {
+                    closeDrawer();
+                }
             }
         };
 
@@ -586,7 +622,7 @@ export default function BirdingMap() {
         return () => {
             window.removeEventListener('keydown', onKeyDown);
         };
-    }, [closeDrawer, openDrawer]);
+    }, [closeDrawer, drawerBackTarget, handleDrawerBack, openDrawer]);
 
     useEffect(() => {
         const initialLocationKey = initialLocationKeys[0] ?? '';
