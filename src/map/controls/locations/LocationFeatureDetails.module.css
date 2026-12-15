@@ -15,17 +15,21 @@
 .groupHeaderMain { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
 .categoryBadge { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 2.4rem; height: 2.4rem; border: 1px solid var(--control-border); border-radius: 50%; background: var(--drawer-card); color: var(--drawer-muted); cursor: pointer; transition: background-color 160ms ease, border-color 160ms ease, border-radius 160ms ease, color 160ms ease; transform: translateZ(0); will-change: transform; }
 .categoryBadgeExpanded { border-radius: 20%; }
-.categoryBadge:hover,
-.categoryBadge:focus-visible { border-color: var(--action-color); background: var(--button-hover); color: var(--action-color); outline: none; }
+.categoryBadge:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (hover: hover) {
+    .categoryBadge:hover { border-color: var(--action-color); background: var(--button-hover); color: var(--action-color); }
+}
 .groupHeaderActions { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; }
 .groupTitle { padding: 0; border: 0; background: transparent; font-size: 1.4rem; font-weight: 600; line-height: 1.15; color: var(--page-text); text-align: left; cursor: pointer; transition: color 160ms ease; }
-.groupTitle:hover,
-.groupTitle:focus-visible { color: var(--action-color); text-decoration: underline; text-underline-offset: 0.15em; outline: none; }
+.groupTitle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (hover: hover) {
+    .groupTitle:hover { color: var(--action-color); text-decoration: underline; text-underline-offset: 0.15em; }
+}
 .groupDescription { line-height: 1.6; margin-bottom: 0.75rem; }
 .cardLinks { display: flex; flex-wrap: wrap; gap: 0.8rem; font-size: 0.75rem; }
 .cardNav { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 2rem; height: 2rem; border: 1px solid var(--control-border); border-radius: 50%; background: var(--drawer-card); color: var(--drawer-muted); cursor: pointer; transform: translateZ(0); will-change: transform; }
 .cardNavTitle { width: 2.4rem; height: 2.4rem; }
-.cardNav:focus-visible { background: var(--button-hover); color: var(--action-color); outline: 2px solid var(--action-color); outline-offset: 2px; }
+.cardNav:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .cardNavIcon { width: 1rem; height: 1rem; }
 
 @media (hover: hover) {

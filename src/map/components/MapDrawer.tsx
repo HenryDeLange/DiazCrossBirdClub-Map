@@ -50,6 +50,7 @@ export function MapDrawer({
     const [isRendered, setIsRendered] = useState(isOpen);
     const [isVisible, setIsVisible] = useState(false);
     const [isSettled, setIsSettled] = useState(false);
+    const [isDragging, setIsDragging] = useState(false);
     const [panelHeight, setPanelHeight] = useState(() => clampHeight(height, minHeight));
     const hasBeenOpenedRef = useRef(isOpen);
     const panelRef = useRef<HTMLDivElement>(null);
@@ -141,8 +142,7 @@ export function MapDrawer({
 
         const beginSwipe = (kind: Swipe['kind'], id: number, x: number, y: number, time: number, target: EventTarget | null) => {
             if (!(target instanceof Element)
-                || target.closest(`.${styles.dragHandle}, input, select, textarea, [contenteditable]:not([contenteditable="false"]), [role="slider"], [data-drawer-swipe-ignore]`)
-                || (kind === 'pointer' && target.closest('button, a, [role="button"]'))
+                || target.closest(`.${styles.dragHandle}, input, select, textarea, button, a, [role="button"], [role="slider"], [contenteditable]:not([contenteditable="false"]), [data-drawer-swipe-ignore]`)
                 || hasScrollableContentAbove(target, panel)) {
                 return;
             }
@@ -286,6 +286,7 @@ export function MapDrawer({
             startY: event.clientY,
             startHeight: panelHeight
         };
+        setIsDragging(true);
     };
 
     const handlePointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -303,6 +304,7 @@ export function MapDrawer({
     const stopDragging = (event: ReactPointerEvent<HTMLButtonElement>) => {
         if (dragRef.current?.pointerId === event.pointerId) {
             dragRef.current = null;
+            setIsDragging(false);
         }
 
         if (event.currentTarget.hasPointerCapture(event.pointerId)) {
@@ -363,7 +365,7 @@ export function MapDrawer({
                         )}
                         {backLabel && (
                             <span
-                                className={`${styles.topbarContextLabel}${!onBack ? ` ${styles.topbarContextLabelStandalone}` : ''}`}
+                                className={styles.topbarContextLabel}
                                 title={backLabel}
                             >
                                 {backLabel}
@@ -372,13 +374,14 @@ export function MapDrawer({
                     </div>
                     <button
                         type='button'
-                        className={styles.dragHandle}
+                        className={`${styles.dragHandle} ${isDragging ? styles.dragHandleActive : ''}`}
                         aria-label='Resize drawer'
                         title='Resize drawer'
                         onPointerDown={handlePointerDown}
                         onPointerMove={handlePointerMove}
                         onPointerUp={stopDragging}
                         onPointerCancel={stopDragging}
+                        onLostPointerCapture={stopDragging}
                     >
                         <span className={styles.dragBar} aria-hidden='true' />
                     </button>

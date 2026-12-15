@@ -75,22 +75,23 @@
 }
 .ghostIconButton { width: 2.2rem; padding: 0; }
 .ghostIconButton svg { width: 1rem; height: 1rem; flex-shrink: 0; }
-.ghostIconButton:hover { background: var(--button-hover); color: var(--action-color); }
-.ghostIconButton:focus-visible { outline: 2px solid var(--action-color); outline-offset: 2px; }
+.ghostIconButton:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .iconButton svg,
 .button svg,
 .dangerButton svg { width: 1rem; height: 1rem; flex-shrink: 0; }
 .buttonPrimary { border-color: var(--action-color); background: var(--action-color); color: #fff; font-weight: 650; }
 .outlineButton { background: transparent; }
 .dangerButton { border-color: #b7791f; background: transparent; color: #b7791f; }
-.iconButton:hover,
-.button:hover,
-.dangerButton:hover { border-color: var(--action-color); }
-.dangerButton:hover { border-color: #b7791f; background: color-mix(in srgb, #b7791f 10%, var(--control-bg)); color: #b7791f; }
-.buttonPrimary:hover { background: #118394; color: #fff; }
 .iconButton:focus-visible,
 .button:focus-visible,
-.dangerButton:focus-visible { outline: 2px solid var(--action-color); outline-offset: 2px; }
+.dangerButton:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (hover: hover) {
+    .ghostIconButton:hover { background: var(--button-hover); color: var(--action-color); }
+    .iconButton:hover,
+    .button:hover { border-color: var(--action-color); }
+    .dangerButton:hover { border-color: #b7791f; background: color-mix(in srgb, #b7791f 10%, var(--control-bg)); color: #b7791f; }
+    .buttonPrimary:hover { background: #118394; color: #fff; }
+}
 .iconButton:disabled,
 .button:disabled,
 .dangerButton:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -106,9 +107,10 @@
     user-select: none;
 }
 .resizeHandle::after { content: ''; width: 2px; height: 2.5rem; border-radius: 1px; background: var(--control-border); }
-.resizeHandle:hover::after,
-.resizeHandle:focus-visible::after { background: var(--action-color); }
-.resizeHandle:focus-visible { outline: 2px solid var(--action-color); outline-offset: -2px; }
+.resizeHandle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+@media (hover: hover) {
+    .resizeHandle:hover::after { background: var(--action-color); }
+}
 .mobileResizeHandle { display: none; }
 .workspace {
     display: grid;
@@ -179,8 +181,10 @@
 .sectionTitle { margin: 0; color: var(--drawer-muted); font-size: 0.68rem; font-weight: 700; text-transform: uppercase; }
 .sectionCollapseButton { display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; flex: 0 0 auto; padding: 0; border: 0; border-radius: 0.25rem; background: transparent; color: var(--drawer-muted); cursor: pointer; }
 .sectionCollapseButton svg { width: 1rem; height: 1rem; }
-.sectionCollapseButton:hover { background: var(--button-hover); color: var(--action-color); }
-.sectionCollapseButton:focus-visible { outline: 2px solid var(--action-color); outline-offset: 2px; }
+.sectionCollapseButton:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (hover: hover) {
+    .sectionCollapseButton:hover { background: var(--button-hover); color: var(--action-color); }
+}
 .locationTypeBadge { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--drawer-muted); font-size: 0.68rem; }
 .locationTypeBadge svg { width: 1rem; height: 1rem; }
 .formGrid { display: grid; gap: 0.4rem; }
@@ -233,8 +237,12 @@
 }
 .fileButton span,
 .featureButton span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fileButton:hover,
-.featureButton:hover { background: var(--button-hover); }
+.fileButton:focus-visible,
+.featureButton:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+@media (hover: hover) {
+    .fileButton:hover,
+    .featureButton:hover { background: var(--button-hover); }
+}
 .fileButton[aria-current='true'],
 .featureButton[aria-pressed='true'] { border-color: var(--action-color); background: color-mix(in srgb, var(--action-color) 12%, var(--control-bg)); }
 .fileButton svg,
@@ -254,7 +262,10 @@
     cursor: pointer;
 }
 .orderButton svg { width: 0.9rem; height: 0.9rem; }
-.orderButton:hover { background: var(--button-hover); color: var(--action-color); }
+.orderButton:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+@media (hover: hover) {
+    .orderButton:hover { background: var(--button-hover); color: var(--action-color); }
+}
 .orderButton:disabled { opacity: 0.35; cursor: default; }
 .titleTag { flex-shrink: 0; padding: 0.12rem 0.28rem; border-radius: 0.2rem; background: color-mix(in srgb, var(--action-color) 14%, var(--control-bg)); color: var(--action-color); font-size: 0.58rem; font-weight: 700; }
 
@@ -271,8 +282,10 @@
 .checkboxMarkChecked { border-color: var(--action-color); background: var(--action-color); }
 .propertyFields:disabled .checkboxOption { cursor: not-allowed; }
 .modeHeaderButton { flex-shrink: 0; min-height: 1.85rem; padding: 0.25rem 0.45rem; border: 0; border-radius: 0.3rem; background: transparent; color: var(--control-text); cursor: pointer; font-size: 0.7rem; font-weight: 600; }
-.modeHeaderButton:hover { background: var(--button-hover); color: var(--action-color); }
-.modeHeaderButton:focus-visible { outline: 2px solid var(--action-color); outline-offset: 2px; }
+.modeHeaderButton:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (hover: hover) {
+    .modeHeaderButton:hover { background: var(--button-hover); color: var(--action-color); }
+}
 .modeHeaderButton:disabled { opacity: 0.5; cursor: not-allowed; }
 .rawEditorHeader { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-width: 0; }
 .rawEditorHeader .sectionTitle { flex: 1; min-width: 0; }
@@ -302,8 +315,10 @@
     background-color: var(--control-bg);
     color: var(--control-text);
 }
-:global(.leaflet-pm-toolbar .leaflet-buttons-control-button:hover),
-:global(.leaflet-pm-toolbar .leaflet-buttons-control-button:focus) { background-color: var(--button-hover); }
+:global(.leaflet-pm-toolbar .leaflet-buttons-control-button:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+@media (hover: hover) {
+    :global(.leaflet-pm-toolbar .leaflet-buttons-control-button:hover) { background-color: var(--button-hover); }
+}
 :global(.leaflet-pm-toolbar .button-container.active > .leaflet-buttons-control-button) {
     background-color: color-mix(in srgb, var(--action-color) 16%, var(--control-bg));
 }
@@ -312,8 +327,10 @@
     background-color: var(--control-bg);
     color: var(--control-text);
 }
-:global(.leaflet-pm-toolbar .button-container .leaflet-pm-actions-container .leaflet-pm-action:hover),
-:global(.leaflet-pm-toolbar .button-container .leaflet-pm-actions-container .leaflet-pm-action:focus) { background-color: var(--button-hover); }
+:global(.leaflet-pm-toolbar .button-container .leaflet-pm-actions-container .leaflet-pm-action:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+@media (hover: hover) {
+    :global(.leaflet-pm-toolbar .button-container .leaflet-pm-actions-container .leaflet-pm-action:hover) { background-color: var(--button-hover); }
+}
 :global(.leaflet-container .leaflet-control-layers),
 :global(.leaflet-container .leaflet-control-zoom) { border: 1px solid var(--control-border); border-radius: 0.35rem; box-shadow: 0 2px 7px var(--button-shadow); }
 
@@ -338,7 +355,7 @@
         .mobileEditorTabs button:first-child { border-radius: 0.3rem 0 0 0.3rem; border-right: 0; }
         .mobileEditorTabs button:last-child { border-radius: 0 0.3rem 0.3rem 0; border-left: 1px solid var(--control-border); }
         .mobileEditorTabs button[aria-pressed='true'] { border-color: var(--control-border); background: var(--button-hover); color: var(--control-text); }
-        .mobileEditorTabs button:focus-visible { position: relative; z-index: 1; outline: 2px solid var(--action-color); outline-offset: 1px; }
+        .mobileEditorTabs button:focus-visible { position: relative; z-index: 1; outline: 2px solid var(--focus-ring); outline-offset: 1px; }
         .locationPanelSection .sectionCollapseButton { display: none; }
         .featureEditorBody.mobileLocationsActive .featureListCollapsed { display: grid; }
         .featureEditorBody.mobileLocationsActive .locationPanelSection { flex: 1; }

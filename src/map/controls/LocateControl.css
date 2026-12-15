@@ -45,18 +45,26 @@
     transform-origin: center;
 }
 
-.leaflet-control-locate a:hover,
-.leaflet-control-locate a:focus-visible,
 .leaflet-control-locate.active a,
 .leaflet-control-locate.following a {
     color: var(--action-color) !important;
 }
 
-.leaflet-control-locate a:hover .leaflet-locate-icon,
-.leaflet-control-locate a:focus-visible .leaflet-locate-icon,
 .leaflet-control-locate.active a .leaflet-locate-icon,
 .leaflet-control-locate.following a .leaflet-locate-icon {
     color: var(--action-color) !important;
+}
+
+.leaflet-control-locate a:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    .leaflet-control-locate a:hover,
+    .leaflet-control-locate a:hover .leaflet-locate-icon {
+        color: var(--action-color) !important;
+    }
 }
 
 @keyframes locateSpin {

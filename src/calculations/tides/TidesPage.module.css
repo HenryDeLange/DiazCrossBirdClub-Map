@@ -109,11 +109,16 @@
     overflow: hidden;
 }
 
-.tides-map-link:hover,
 .tides-map-link:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    .tides-map-link:hover {
     border-color: var(--tides-ink);
     background: var(--tides-selected);
-    outline: none;
+    }
 }
 
 .tides-dashboard {
@@ -244,10 +249,13 @@
     text-align: left;
 }
 
-.tides-reset-time:hover,
 .tides-reset-time:focus-visible {
-    color: var(--tides-ink);
-    outline: none;
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    .tides-reset-time:hover { color: var(--tides-ink); }
 }
 
 .tides-jump-to-time {
@@ -266,10 +274,13 @@
     text-align: left;
 }
 
-.tides-jump-to-time:hover,
 .tides-jump-to-time:focus-visible {
-    color: var(--tides-ink);
-    outline: none;
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    .tides-jump-to-time:hover { color: var(--tides-ink); }
 }
 
 .tides-moon-panel {
@@ -328,10 +339,13 @@
     cursor: pointer;
 }
 
-.tides-day-button:hover,
 .tides-day-button:focus-visible {
-    color: var(--tides-ink);
-    outline: none;
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 1px;
+}
+
+@media (hover: hover) {
+    .tides-day-button:hover { color: var(--tides-ink); }
 }
 
 .tides-wave-header h2 .tides-day-button svg {
@@ -361,14 +375,13 @@
     font: inherit;
 }
 
-.tides-day-date-button:hover .tides-day-date,
-.tides-day-date-button:focus-visible .tides-day-date {
-    color: var(--tides-ink);
+.tides-day-date-button:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
 }
 
-.tides-day-date-button:focus-visible {
-    outline: 2px solid currentColor;
-    outline-offset: 2px;
+@media (hover: hover) {
+    .tides-day-date-button:hover .tides-day-date { color: var(--tides-ink); }
 }
 
 .tides-current-panel strong {
@@ -571,7 +584,7 @@
 }
 
 .tides-current-time-marker:focus-visible {
-    filter: drop-shadow(0 0 3px var(--tides-ink));
+    filter: drop-shadow(0 0 2px color-mix(in srgb, var(--tides-ink) 55%, transparent));
 }
 
 .tides-current-time-circle {

@@ -32,12 +32,26 @@ export function CopyToClipboardButton({ text, textRef, enabled, idleIcon = 'clip
         }
 
         try {
-            if (!navigator.clipboard?.writeText) {
+            if (matchMedia('(pointer: coarse)').matches && copyTextWithSelection(currentText)) {
+                setStatus('copied');
+            }
+            else if (navigator.clipboard?.writeText) {
+                try {
+                    await navigator.clipboard.writeText(currentText);
+                    setStatus('copied');
+                } catch {
+                    if (!copyTextWithSelection(currentText)) {
+                        throw new Error('Clipboard access is unavailable');
+                    }
+                    setStatus('copied');
+                }
+            }
+            else if (!copyTextWithSelection(currentText)) {
                 throw new Error('Clipboard access is unavailable');
             }
-
-            await navigator.clipboard.writeText(currentText);
-            setStatus('copied');
+            else {
+                setStatus('copied');
+            }
         } catch {
             setStatus('failed');
         }
@@ -56,4 +70,28 @@ export function CopyToClipboardButton({ text, textRef, enabled, idleIcon = 'clip
             {status === 'copied' ? <ClipboardCheck size={18} aria-hidden='true' /> : <IdleIcon size={18} aria-hidden='true' />}
         </button>
     );
+}
+
+function copyTextWithSelection(text: string): boolean {
+    const textarea = document.createElement('textarea');
+    const activeElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    textarea.value = text;
+    textarea.readOnly = true;
+    textarea.setAttribute('aria-hidden', 'true');
+    textarea.style.position = 'fixed';
+    textarea.style.inset = '0 auto auto -9999px';
+    textarea.style.width = '1px';
+    textarea.style.height = '1px';
+    textarea.style.opacity = '0';
+    document.body.append(textarea);
+
+    try {
+        textarea.focus({ preventScroll: true });
+        textarea.select();
+        textarea.setSelectionRange(0, text.length);
+        return document.execCommand('copy');
+    } finally {
+        textarea.remove();
+        activeElement?.focus({ preventScroll: true });
+    }
 }

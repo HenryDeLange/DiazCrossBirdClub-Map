@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 type VirtualizedGridProps<T> = {
     items: readonly T[];
     scrollElementRef: RefObject<HTMLElement | null>;
-    layout: 'species' | 'photos';
+    layout: 'species' | 'observations' | 'photos';
     className: string;
     rowClassName: string;
     minItemWidth: number;
@@ -102,7 +102,7 @@ export function VirtualizedGrid<T>({
 }
 
 function getColumnCount(
-    layout: 'species' | 'photos',
+    layout: 'species' | 'observations' | 'photos',
     containerWidth: number,
     viewportWidth: number,
     minItemWidth: number,

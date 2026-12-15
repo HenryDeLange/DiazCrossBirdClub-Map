@@ -18,7 +18,7 @@
 }
 
 .thumbnailButton:focus-visible {
-    outline: 2px solid var(--action-color);
+    outline: 2px solid var(--focus-ring);
     outline-offset: -2px;
 }
 
@@ -138,12 +138,7 @@
 }
 
 .carouselButton:focus-visible {
-    background: var(--drawer-card);
-    color: var(--action-color);
-}
-
-.carouselButton:focus-visible {
-    outline: 2px solid var(--action-color);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
 }
 
@@ -234,23 +229,14 @@
 }
 
 .headerButton:focus-visible {
-    border-color: transparent;
-    background: transparent;
-    color: var(--action-color);
-    outline: none;
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 1px;
 }
 
 .floatingZoomControls button:focus-visible,
 .viewerNavigation button:focus-visible,
 .viewerMapLayerButton:focus-visible {
-    background: var(--button-hover);
-    color: var(--action-color);
-}
-
-.floatingZoomControls button:focus-visible,
-.viewerNavigation button:focus-visible,
-.viewerMapLayerButton:focus-visible {
-    outline: 2px solid var(--action-color);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
 }
 
@@ -484,14 +470,13 @@
     overflow: hidden;
 }
 
-.gridImageButton:focus-visible,
 .selectedGridImage {
     border-color: var(--action-color);
     outline: none;
 }
 
 .gridImageButton:focus-visible {
-    outline: 2px solid var(--action-color);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
 }
 
@@ -574,9 +559,7 @@
 }
 
 .viewerExternalLink:focus-visible {
-    background: var(--button-hover);
-    color: var(--action-color);
-    outline: 2px solid var(--action-color);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
 }
 
@@ -620,6 +603,11 @@
     color: var(--drawer-muted);
     outline: none;
     transition: color 150ms ease;
+}
+
+.viewerNavigation .imageSizeToggle:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
 }
 
 .viewerNavigation .imageSizeToggle[aria-pressed='true'] {

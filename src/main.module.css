@@ -32,6 +32,7 @@ body,
     --button-active: rgba(41, 41, 41, 0.192);
     --button-hover: rgba(92, 92, 92, 0.12);
     --button-active-border: rgba(17, 17, 17, 0.12);
+    --focus-ring: color-mix(in srgb, var(--control-text) 48%, transparent);
     --link-color: #5a5a5a;
 }
 
@@ -107,11 +108,16 @@ a:visited {
     font-style: italic;
 }
 
-a:hover,
-a:focus,
 a:active {
     text-decoration: none;
     color: var(--action-color) !important;
+}
+
+@media (hover: hover) {
+    a:hover {
+        text-decoration: none;
+        color: var(--action-color) !important;
+    }
 }
 
 #root {
@@ -126,6 +132,19 @@ select,
 svg,
 [role='button'] {
     -webkit-tap-highlight-color: transparent;
+}
+
+:is(button, a, [role='button']) {
+    touch-action: manipulation;
+}
+
+:is(button, a, [role='button']):focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+:is(button, a, [role='button'])[data-pressed='true'] {
+    filter: brightness(0.78);
 }
 
 button,

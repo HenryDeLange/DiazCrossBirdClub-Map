@@ -1,4 +1,4 @@
-import { ArrowLeft, CalendarDays, Clock3, Copyright, Database, ExternalLink, Image, ImageDown, MapPin, Tag, User } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Clock3, Copyright, ExternalLink, Globe, Image, ImageDown, MapPin, Tag, User } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MapDrawer } from '../../components/MapDrawer';
 import drawerStyles from '../../components/MapDrawer.module.css';
@@ -8,8 +8,7 @@ import { parseOccurrenceImages, type GbifOccurrence } from './gbifOccurrenceImag
 import { getOccurrenceNames, getOccurrenceTaxonKey, needsOccurrenceTaxonNames, type GbifOccurrenceNameFields, type GbifTaxonNames } from './gbifOccurrenceNames';
 import { fetchGbifTaxonDetails } from './gbifTaxonDetails';
 import { fetchINatTaxonNames, type INatTaxonNames } from './iNatTaxonNames';
-import { SpeciesImageGallery } from './SpeciesImageGallery';
-import { SpeciesMetadataIndicators } from './SpeciesMetadataIndicators';
+import { SpeciesImageViewer } from './SpeciesImageViewer';
 import speciesStyles from './SpeciesListControl.module.css';
 import { throttledFetchWithRetry } from './throttledFetch';
 import type { ActiveSpeciesLayer, SpeciesImage, SpeciesLayerSelection } from './types';
@@ -30,6 +29,8 @@ type Occurrence = GbifOccurrence & GbifOccurrenceNameFields & {
     identificationVerificationStatus?: string;
     identificationQualifier?: string;
     coordinateUncertaintyInMeters?: number;
+    decimalLatitude?: number;
+    decimalLongitude?: number;
     license?: string;
     rights?: string;
     rightsHolder?: string;
@@ -64,6 +65,14 @@ type OccurrenceDrawerProps = {
 const pageSize = 50;
 const maximumOffset = 100_000;
 const inatGbifDatasetKey = '50c9509d-22c7-4a22-a47d-8c48425ef4a7';
+const observationPhotosOnlyStorageKey = 'observationPhotosOnly';
+
+function getStoredPhotosOnly(): boolean {
+    if (typeof window === 'undefined') {
+        return false;
+    }
+    return window.localStorage.getItem(observationPhotosOnlyStorageKey) === 'true';
+}
 
 export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBack, height, onHeightChange, activeSpeciesLayer, onShowSpeciesLayer, onClearSpeciesLayer }: Readonly<OccurrenceDrawerProps>) {
     const [occurrences, setOccurrences] = useState<Occurrence[]>([]);
@@ -72,9 +81,11 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
     const [endOfRecords, setEndOfRecords] = useState(false);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
-    const [photosOnly, setPhotosOnly] = useState(false);
+    const [photosOnly, setPhotosOnly] = useState(getStoredPhotosOnly);
     const [selectedIndex, setSelectedIndex] = useState(0);
     const [viewMode, setViewMode] = useState<'single' | 'grid'>('grid');
+    const [isImageViewerOpen, setIsImageViewerOpen] = useState(false);
+    const [viewerImageIndex, setViewerImageIndex] = useState(0);
     const [inatDetails, setINatDetails] = useState<{ key: number; details: INatDetails | null; error: boolean } | null>(null);
     const [datasetNames, setDatasetNames] = useState<Record<string, string | null>>({});
     const [taxonNames, setTaxonNames] = useState<Record<number, GbifTaxonNames | null>>({});
@@ -94,6 +105,11 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
     const gridScrollTopRef = useRef(0);
     const sentinelRef = useRef<HTMLDivElement | null>(null);
     const observationHistoryEntryRef = useRef(false);
+
+    useEffect(() => {
+        window.localStorage.setItem(observationPhotosOnlyStorageKey, String(photosOnly));
+    }, [photosOnly]);
+
     const searchGeometry = scope.kind === 'hex' ? scope.hex.geometry : scope.geometry;
     const currentIndex = Math.min(selectedIndex, Math.max(0, occurrences.length - 1));
     const selected = occurrences[currentIndex];
@@ -191,7 +207,7 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
                 setTotalCount(page.count);
                 setEndOfRecords(finished);
                 if (eligible.length > 0) {
-                    setOccurrences((current) => [...current, ...eligible]);
+                    setOccurrences((current) => [...current, ...eligible].sort(compareOccurrencesNewestFirst));
                     return eligible.length;
                 }
                 if (finished) {
@@ -453,10 +469,11 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
             details?.taxon
         )
     );
-    const selectedSource = selected && getDatasetSource(selected, datasetNames);
     const selectedDateTime = selected ? getGbifDateTime(selected) : {};
     const selectedLocationDetail = selected ? getGbifLocationDetail(selected) : undefined;
-    const selectedRecordAttribution = selected ? getRecordAttribution(selected) : undefined;
+    const selectedCoordinates = selected ? getGbifCoordinates(selected) : undefined;
+    const selectedUser = selected?.recordedBy?.trim() || selected?.rightsHolder?.trim() || undefined;
+    const selectedLicense = selected?.license?.trim() ? getRecordLicenseName(selected.license) : undefined;
     const countLabel = totalCount === null ? '' : `${totalCount.toLocaleString()} ${totalCount === 1 ? 'record' : 'records'}`;
     const failedTaxonKeys = new Set(occurrences.flatMap((occurrence) => {
         const key = getOccurrenceTaxonKey(occurrence);
@@ -504,10 +521,14 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
         setLoading(true);
         setError(false);
         setSelectedIndex(0);
+        setIsImageViewerOpen(false);
+        setViewerImageIndex(0);
         setPhotosOnly((current) => !current);
     };
 
     const goToGrid = useCallback(() => {
+        setIsImageViewerOpen(false);
+        setViewerImageIndex(0);
         setViewMode('grid');
         window.requestAnimationFrame(() => scrollRef.current?.scrollTo(0, gridScrollTopRef.current));
         if (observationHistoryEntryRef.current) {
@@ -530,6 +551,12 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
 
         const handlePopState = () => {
             if (!observationHistoryEntryRef.current) {
+                return;
+            }
+            const state = typeof window.history.state === 'object' && window.history.state !== null
+                ? window.history.state as { observationSingle?: boolean }
+                : {};
+            if (state.observationSingle === true) {
                 return;
             }
             observationHistoryEntryRef.current = false;
@@ -621,76 +648,99 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
                 )}
                 {selected && viewMode === 'single' && (
                     <div className={styles.single}>
-                        <div className={styles.singlePhoto}>
-                            <SpeciesImageGallery
-                                key={selected.key}
-                                imageAlt={selectedNames?.displayName ?? 'Observation'}
-                                images={images}
-                                species={selectedSpecies}
-                                activeSpeciesLayer={activeSpeciesLayer}
-                                onShowSpeciesLayer={onShowSpeciesLayer}
-                                onClearSpeciesLayer={onClearSpeciesLayer}
-                            />
-                            {selectedRecordAttribution && (
-                                <div className={styles.singleCopyright}>
-                                    <Copyright aria-hidden='true' />
-                                    <i>{selectedRecordAttribution}</i>
+                        <div className={styles.singleDateHeader}>
+                            {(selectedDateTime.date || selectedDateTime.time) && (
+                                <div className={styles.singleDateTime}>
+                                    {selectedDateTime.date && (
+                                        <span className={styles.dateValue}>
+                                            <CalendarDays className={styles.inlineDateIcon} aria-hidden='true' />
+                                            {selectedDateTime.date}
+                                        </span>
+                                    )}
+                                    {selectedDateTime.time && (
+                                        <span className={styles.timeValue}>
+                                            <Clock3 className={styles.inlineTimeIcon} aria-hidden='true' />
+                                            {selectedDateTime.time}
+                                        </span>
+                                    )}
+                                </div>
+                            )}
+                            {selectedUser && (
+                                <div className={styles.observer} title='Observer'>
+                                    <User className={styles.observerIcon} aria-label='Observer' />
+                                    <span>{selectedUser}</span>
                                 </div>
                             )}
                         </div>
-                        <div className={styles.details}>
-                            <dl className={styles.metadata}>
-                                {(selectedDateTime.date || selectedDateTime.time) && (
-                                    <div className={styles.metadataRow}>
-                                        {selectedDateTime.date ? (
-                                            <dt title='Observed date'><CalendarDays className={styles.metadataIcon} aria-label='Observed date' /></dt>
-                                        ) : (
-                                            <dt title='Observed time'><Clock3 className={styles.metadataIcon} aria-label='Observed time' /></dt>
-                                        )}
-                                        <dd className={styles.dateTime}>
-                                            {selectedDateTime.date && <span className={styles.dateValue}>{selectedDateTime.date}</span>}
-                                            {selectedDateTime.time && (
-                                                <span className={styles.timeValue}>
-                                                    {selectedDateTime.date && <Clock3 className={styles.inlineTimeIcon} aria-label='Observed time' />}
-                                                    {selectedDateTime.time}
-                                                </span>
-                                            )}
-                                        </dd>
-                                    </div>
-                                )}
-                                {selected.recordedBy && (
-                                    <div className={styles.metadataRow}>
-                                        <dt title='Observer'><User className={styles.metadataIcon} aria-label='Observer' /></dt>
-                                        <dd>{selected.recordedBy}</dd>
-                                    </div>
-                                )}
-                                {selectedLocationDetail && (
-                                    <div className={styles.metadataRow}>
-                                        <dt title='Locality'><MapPin className={styles.metadataIcon} aria-label='Locality' /></dt>
-                                        <dd>{selectedLocationDetail}</dd>
-                                    </div>
-                                )}
-                                {selectedSource && (
-                                    <div className={styles.metadataRow}>
-                                        <dt title='Dataset'><Database className={styles.metadataIcon} aria-label='Dataset' /></dt>
-                                        <dd title={selectedSource.title}>{selectedSource.label}</dd>
-                                    </div>
-                                )}
-                            </dl>
-                            {inatDetails?.key === selected.key && inatDetails.error && <p className={styles.note} role='status'>iNaturalist details unavailable; showing GBIF data.</p>}
-                        </div>
+                        {images.length > 0 && (
+                            <div className={styles.imageList} aria-label='Observation images'>
+                                {images.map((image, index) => (
+                                    <button
+                                        key={image.id}
+                                        type='button'
+                                        className={styles.imageListButton}
+                                        aria-label={`Open image ${index + 1} of ${images.length}`}
+                                        title={`Open image ${index + 1} of ${images.length}`}
+                                        onClick={() => {
+                                            setViewerImageIndex(index);
+                                            setIsImageViewerOpen(true);
+                                        }}
+                                    >
+                                            <OccurrenceGridImage key={image.id} image={image} />
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                        {inatDetails?.key === selected.key && inatDetails.error && <p className={styles.note} role='status'>iNaturalist details unavailable; showing GBIF data.</p>}
+                        <dl className={styles.metadata}>
+                            {selectedLocationDetail && (
+                                <div className={styles.metadataRow}>
+                                    <dt title='Locality'><MapPin className={styles.metadataIcon} aria-label='Locality' /></dt>
+                                    <dd>{selectedLocationDetail}</dd>
+                                </div>
+                            )}
+                            {selectedCoordinates && (
+                                <div className={styles.metadataRow}>
+                                    <dt title='GPS decimal degrees'><Globe className={`${styles.metadataIcon} ${styles.mutedMetadataIcon}`} aria-label='GPS decimal degrees' /></dt>
+                                    <dd className={styles.coordinates}>{selectedCoordinates}</dd>
+                                </div>
+                            )}
+                            {selectedLicense && (
+                                <div className={styles.metadataRow}>
+                                    <dt title='License'><Copyright className={`${styles.metadataIcon} ${styles.mutedMetadataIcon}`} aria-label='License' /></dt>
+                                    <dd className={styles.licenseText}>{selectedLicense}</dd>
+                                </div>
+                            )}
+                        </dl>
                     </div>
+                )}
+                {isImageViewerOpen && selected && images.length > 0 && (
+                    <SpeciesImageViewer
+                        images={images}
+                        imageIndex={viewerImageIndex}
+                        imageAlt={selectedNames?.displayName ?? 'Observation'}
+                        species={selectedSpecies}
+                        onShowSpeciesLayer={onShowSpeciesLayer}
+                        activeSpeciesLayer={activeSpeciesLayer}
+                        onClearSpeciesLayer={onClearSpeciesLayer}
+                        additionalImagesLoading={false}
+                        hasMoreImages={false}
+                        loadingMoreImages={false}
+                        loopNavigation
+                        onSelectImage={setViewerImageIndex}
+                        onClose={() => setIsImageViewerOpen(false)}
+                    />
                 )}
                 {occurrences.length > 0 && viewMode === 'grid' && (
                     <VirtualizedGrid
                         items={occurrences}
                         scrollElementRef={scrollRef}
-                        layout='species'
+                        layout='observations'
                         className={speciesStyles.grid}
-                        rowClassName={speciesStyles.virtualGridRow}
-                        minItemWidth={176}
-                        gap={16}
-                        estimateRowSize={270}
+                        rowClassName={`${speciesStyles.virtualGridRow} ${styles.observationGridRow}`}
+                        minItemWidth={104}
+                        gap={10}
+                        estimateRowSize={190}
                         getItemKey={(occurrence) => occurrence.key}
                         renderItem={(occurrence, index) => {
                             const image = parseOccurrenceImages([occurrence])[0];
@@ -703,7 +753,6 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
                                 inatTaxonId === undefined ? undefined : inatTaxonNames[inatTaxonId] ?? undefined
                             );
                             const source = getDatasetSource(occurrence, datasetNames);
-                            const recordAttribution = getRecordAttribution(occurrence);
                             const observationDateTime = getGbifDateTime(occurrence);
                             return (
                                 <article className={`${speciesStyles.card} ${styles.gridCard}`}>
@@ -717,28 +766,18 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
                                         type='button'
                                         className={styles.gridCardContent}
                                         aria-label={`View observation ${(index + 1).toLocaleString()} of ${countLabel}: ${names.displayName}`}
-                                        onClick={() => { gridScrollTopRef.current = scrollRef.current?.scrollTop ?? 0; setSelectedIndex(index); setViewMode('single'); scrollRef.current?.scrollTo(0, 0); }}
+                                        onClick={() => { gridScrollTopRef.current = scrollRef.current?.scrollTop ?? 0; setSelectedIndex(index); setViewerImageIndex(0); setIsImageViewerOpen(false); setViewMode('single'); scrollRef.current?.scrollTo(0, 0); }}
                                     >
                                         <OccurrenceGridImage
                                             key={image?.id ?? `missing-${occurrence.key}`}
                                             image={image}
                                         />
-                                        <strong className={speciesStyles.cardTitle}>{names.scientificName === names.displayName ? <i>{names.displayName}</i> : names.displayName}</strong>
+                                        <strong className={`${speciesStyles.cardTitle} ${styles.observationCommonName}`}>{names.scientificName === names.displayName ? <i>{names.displayName}</i> : names.displayName}</strong>
                                         <div className={`${speciesStyles.cardMeta} ${styles.gridCardMeta}`}>
-                                            {names.scientificName && names.scientificName !== names.displayName && <div className={speciesStyles.cardScientificRow}><i className={speciesStyles.cardScientific}>{names.scientificName}</i></div>}
+                                            {names.scientificName && names.scientificName !== names.displayName && <div className={speciesStyles.cardScientificRow}><i className={`${speciesStyles.cardScientific} ${styles.observationScientificName}`}>{names.scientificName}</i></div>}
                                         </div>
                                     </button>
                                     <span className={styles.gridSource} title={source.title}>{source.label}</span>
-                                    {recordAttribution && (
-                                        <div className={styles.cardActions}>
-                                            <SpeciesMetadataIndicators
-                                                attribution={recordAttribution}
-                                                ariaLabel='Show record copyright information'
-                                                containedInCard
-                                                compactTrigger
-                                            />
-                                        </div>
-                                    )}
                                 </article>
                             );
                         }}
@@ -776,6 +815,9 @@ function OccurrenceGridImage({ image }: Readonly<{ image: SpeciesImage | undefin
         <span className={styles.gridImageFrame}>
             <img
                 src={usingFullUrl ? image.fullUrl : image.thumbnailUrl}
+                srcSet={!usingFullUrl && image.largeUrl && image.largeUrl !== image.thumbnailUrl
+                    ? `${image.thumbnailUrl} 1x, ${image.largeUrl} 2x`
+                    : undefined}
                 alt=''
                 loading='lazy'
                 decoding='async'
@@ -808,6 +850,43 @@ function getDatasetSource(occurrence: Occurrence, names: Record<string, string |
         return { label: names[key] === null ? 'Source unavailable' : 'Loading source...' };
     }
     return { label: 'Source not provided' };
+}
+
+function compareOccurrencesNewestFirst(first: Occurrence, second: Occurrence): number {
+    const firstTimestamp = getOccurrenceTimestamp(first);
+    const secondTimestamp = getOccurrenceTimestamp(second);
+    if (firstTimestamp === secondTimestamp) {
+        return 0;
+    }
+    return secondTimestamp - firstTimestamp;
+}
+
+function getOccurrenceTimestamp(occurrence: Occurrence): number {
+    const timestampSource = occurrence.eventDate?.trim() || occurrence.verbatimEventDate?.trim();
+    if (!timestampSource) {
+        return Number.NEGATIVE_INFINITY;
+    }
+
+    const yearFirst = timestampSource.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?:[T\s]+(.+))?/);
+    const dayFirst = timestampSource.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:[T\s]+(.+))?/);
+    if (!yearFirst && !dayFirst) {
+        const parsed = Date.parse(timestampSource);
+        return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
+    }
+
+    const year = Number(yearFirst?.[1] ?? dayFirst?.[3]);
+    const month = Number(yearFirst?.[2] ?? dayFirst?.[2]);
+    const day = Number(yearFirst?.[3] ?? dayFirst?.[1]);
+    const timeSource = (yearFirst?.[4] ?? dayFirst?.[4] ?? occurrence.eventTime)?.trim();
+    const time = timeSource?.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap]m)?/i);
+    let hours = Number(time?.[1] ?? 0);
+    const minutes = Number(time?.[2] ?? 0);
+    const seconds = Number(time?.[3] ?? 0);
+    if (time?.[4]) {
+        const isPm = time[4].toLowerCase() === 'pm';
+        hours = hours % 12 + (isPm ? 12 : 0);
+    }
+    return Date.UTC(year, month - 1, day, hours, minutes, seconds);
 }
 
 function getGbifDateTime(occurrence: Occurrence): { date?: string; time?: string } {
@@ -862,35 +941,14 @@ function getGbifLocationDetail(occurrence: Occurrence): string | undefined {
     return province || undefined;
 }
 
-function getRecordAttribution(occurrence: Occurrence): string | undefined {
-    const licence = occurrence.license?.trim();
-    const rightsHolder = occurrence.rightsHolder?.trim();
-    const recordedBy = occurrence.recordedBy?.trim();
-    const licenseName = licence ? getRecordLicenseName(licence) : undefined;
-    const people: string[] = [];
-    const seenPeople = new Set<string>();
-    for (const person of [rightsHolder, recordedBy]) {
-        const normalized = person?.trim();
-        if (!normalized) {
-            continue;
-        }
-        const key = normalized.toLowerCase();
-        if (!seenPeople.has(key)) {
-            seenPeople.add(key);
-            people.push(normalized);
-        }
-    }
-    if (people.length === 0) {
-        return licenseName;
-    }
-    if (!licenseName) {
-        return people.join('\n');
-    }
-    const fields = people.map((person) => `${person} (${licenseName})`);
-    if (fields.length === 0) {
+function getGbifCoordinates(occurrence: Occurrence): string | undefined {
+    if (typeof occurrence.decimalLatitude !== 'number' || typeof occurrence.decimalLongitude !== 'number') {
         return undefined;
     }
-    return fields.join('\n');
+    if (!Number.isFinite(occurrence.decimalLatitude) || !Number.isFinite(occurrence.decimalLongitude)) {
+        return undefined;
+    }
+    return `${occurrence.decimalLatitude.toFixed(5)}, ${occurrence.decimalLongitude.toFixed(5)}`;
 }
 
 function getRecordLicenseName(license: string): string {

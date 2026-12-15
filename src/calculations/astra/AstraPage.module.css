@@ -130,11 +130,17 @@
     overflow: hidden;
 }
 
-.astra-map-link:hover,
 .astra-map-link:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    .astra-map-link:hover {
     border-color: var(--astra-ink);
     background: var(--astra-selected);
     color: var(--astra-ink) !important;
+    }
 }
 
 .astra-dashboard {
@@ -230,10 +236,13 @@
     text-align: left;
 }
 
-.astra-clock-corner:hover,
 .astra-clock-corner:focus-visible {
-    filter: brightness(1.25);
-    outline: none;
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    .astra-clock-corner:hover { filter: brightness(1.25); }
 }
 
 .astra-clock-corner-moon {
@@ -379,16 +388,27 @@
     vector-effect: non-scaling-stroke;
 }
 
-.astra-clock-solar-segment:hover .astra-clock-segment-outline,
 .astra-clock-solar-segment:focus-visible .astra-clock-segment-outline,
 .astra-clock-solar-segment.astra-clock-segment-selected .astra-clock-segment-outline,
-.astra-birding-segment:hover .astra-clock-segment-outline,
 .astra-birding-segment:focus-visible .astra-clock-segment-outline,
 .astra-birding-segment.astra-clock-segment-selected .astra-clock-segment-outline,
-.astra-moon-segment:hover .astra-moon-segment-outline,
 .astra-moon-segment:focus-visible .astra-moon-segment-outline,
 .astra-moon-segment.astra-clock-segment-selected .astra-moon-segment-outline {
     opacity: 1;
+}
+
+.astra-clock-solar-segment:focus-visible,
+.astra-birding-segment:focus-visible,
+.astra-moon-segment:focus-visible {
+    outline: none;
+}
+
+@media (hover: hover) {
+    .astra-clock-solar-segment:hover .astra-clock-segment-outline,
+    .astra-birding-segment:hover .astra-clock-segment-outline,
+    .astra-moon-segment:hover .astra-moon-segment-outline {
+        opacity: 1;
+    }
 }
 
 .astra-clock-solar-segment.astra-clock-segment-selected .astra-clock-segment-outline,
@@ -464,35 +484,19 @@
     pointer-events: none;
 }
 
-.astra-clock-date-navigation:hover,
-.astra-clock-date-navigation:focus-visible {
-    color: var(--astra-ink);
-}
-
-.astra-clock-date-today:hover,
-.astra-clock-date-today:focus-visible {
-    color: var(--astra-ink);
-}
-
-.astra-clock-time-today:hover,
-.astra-clock-time-today:focus-visible {
-    color: var(--astra-ink);
-}
-
-.astra-clock-date-today:hover .astra-clock-center-date,
-.astra-clock-date-today:focus-visible .astra-clock-center-date {
-    fill: var(--astra-ink);
-}
-
-.astra-clock-time-today:hover .astra-clock-center-time,
-.astra-clock-time-today:focus-visible .astra-clock-center-time {
-    fill: var(--astra-ink);
-}
-
 .astra-clock-date-navigation:focus-visible,
 .astra-clock-date-today:focus-visible,
 .astra-clock-time-today:focus-visible {
-    filter: drop-shadow(0 0 2px var(--astra-shadow));
+    outline: none;
+    filter: drop-shadow(0 0 2px color-mix(in srgb, var(--astra-ink) 45%, transparent));
+}
+
+@media (hover: hover) {
+    .astra-clock-date-navigation:hover,
+    .astra-clock-date-today:hover,
+    .astra-clock-time-today:hover { color: var(--astra-ink); }
+    .astra-clock-date-today:hover .astra-clock-center-date,
+    .astra-clock-time-today:hover .astra-clock-center-time { fill: var(--astra-ink); }
 }
 
 .astra-clock-center-date,
@@ -571,10 +575,21 @@
     stroke-width: 2;
 }
 
-.astra-birding-phase-marker:hover,
-.astra-birding-phase-marker:focus-visible,
 .astra-birding-marker-selected {
     filter: drop-shadow(0 0 4px var(--astra-shadow));
+}
+
+.astra-birding-phase-marker:focus-visible .astra-birding-phase-marker-pad {
+    stroke: var(--focus-ring);
+    stroke-width: 2;
+}
+
+.astra-birding-phase-marker:focus-visible {
+    outline: none;
+}
+
+@media (hover: hover) {
+    .astra-birding-phase-marker:hover { filter: drop-shadow(0 0 4px var(--astra-shadow)); }
 }
 
 .astra-chart-marker {
@@ -718,16 +733,13 @@ button.astra-event-row {
     cursor: pointer;
 }
 
-button.astra-event-row:hover,
-button.astra-event-row:focus,
 button.astra-event-row:focus-visible {
-    border-color: var(--astra-muted);
-    outline: none;
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 1px;
 }
 
-button.astra-event-row:focus-visible {
-    border-color: var(--action-color, var(--astra-ink));
-    background: transparent;
+@media (hover: hover) {
+    button.astra-event-row:hover { border-color: var(--astra-muted); }
 }
 
 .astra-event-row-selected {
