@@ -474,6 +474,18 @@ export default function BirdingMap() {
         closeLocationsDrawer();
     }, [closeLocationsDrawer]);
 
+    const handleUniqueLocationMatch = useCallback((locationName: string | null) => {
+        if (locationName) {
+            setInitialFocusQuery('');
+            setExpandedLocationName(locationName);
+            setLocationPath(locationName);
+        } else {
+            setInitialFocusQuery('');
+            setExpandedLocationName('');
+            clearLocationPath();
+        }
+    }, []);
+
     const handleOpenAstronomy = useCallback((location: AstronomyLocation, tab: LocationTabName) => {
         setInatLocationName(null);
         setTidesLocation(null);
@@ -698,6 +710,7 @@ export default function BirdingMap() {
                 onOpenTides={handleOpenTides}
                 onLocationSelected={handleLocationSelected}
                 onSearchCleared={handleLocationSearchCleared}
+                onUniqueLocationMatch={handleUniqueLocationMatch}
                 initialSearchQuery={locationSearchQuery}
                 initialTab={selectedLocationsTab}
                 initialFocusQuery={initialFocusQuery || undefined}

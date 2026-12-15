@@ -42,8 +42,8 @@ export function filterFeatureGroups(groups: FeatureGroup[], query: string): Feat
 
     return groups
         .map((group) => {
-            const headingMatches = matchesQuery(group.heading, query);
-            const filteredItems = group.items.filter(({ feature }) => matchesQuery(feature, query));
+            const headingMatches = matchesLocationFeatureQuery(group.heading, query);
+            const filteredItems = group.items.filter(({ feature }) => matchesLocationFeatureQuery(feature, query));
 
             if (headingMatches || filteredItems.length > 0) {
                 return {
@@ -57,7 +57,7 @@ export function filterFeatureGroups(groups: FeatureGroup[], query: string): Feat
         .filter((group): group is FeatureGroup => Boolean(group));
 }
 
-function matchesQuery(feature: Feature<Geometry, FeatureProps> | null, query: string): boolean {
+export function matchesLocationFeatureQuery(feature: Feature<Geometry, FeatureProps> | null, query: string): boolean {
     if (!feature) {
         return false;
     }

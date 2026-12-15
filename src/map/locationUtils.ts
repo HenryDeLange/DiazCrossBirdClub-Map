@@ -101,10 +101,6 @@ export function resolveLocationSelection(locationKeys: string[], sources: Locati
         for (const source of sources) {
             for (const collection of source.collections) {
                 for (const feature of collection.features) {
-                    if (feature.geometry.type !== 'Point') {
-                        continue;
-                    }
-
                     const featureName = feature.properties?.name;
                     if (featureName && slugifyLocationName(featureName) === key) {
                         return {
@@ -150,18 +146,53 @@ export function findLocationGroupByName(
 
     for (const collection of geojson) {
         const namedFeatures = collection.features.filter((feature) => feature.properties?.name);
-        const headingIndex = namedFeatures.findIndex((feature) => feature.geometry.type === 'Point' && feature.properties?.name && slugifyLocationName(feature.properties.name) === normalizedKey);
+        const targetIndex = namedFeatures.findIndex((feature) => feature.properties?.name && slugifyLocationName(feature.properties.name) === normalizedKey);
 
-        if (headingIndex < 0) {
+        if (targetIndex < 0) {
             continue;
         }
 
-        const heading = namedFeatures[headingIndex];
-        const items = namedFeatures
-            .filter((_, index) => index !== headingIndex)
-            .map((feature) => ({ feature }));
+        const target = namedFeatures[targetIndex];
+        const headingIndex = namedFeatures.findIndex((feature) => feature.geometry.type === 'Point' && feature.properties.category === 'title');
 
-        return { heading, items };
+        if (headingIndex >= 0) {
+            const heading = namedFeatures[headingIndex];
+            if (target !== heading) {
+                return { heading: target, items: [] };
+            }
+
+            const items = namedFeatures
+                .filter((_, index) => index !== headingIndex)
+                .map((feature) => ({ feature }));
+
+            return { heading, items };
+        }
+
+        const groups: Array<{ heading: Feature<Geometry, FeatureProps> | null; items: FeatureGroupItem[] }> = [];
+        namedFeatures.forEach((feature) => {
+            if (feature.geometry.type === 'Point') {
+                groups.push({ heading: feature, items: [] });
+                return;
+            }
+
+            const currentGroup = groups[groups.length - 1];
+            if (currentGroup) {
+                currentGroup.items.push({ feature });
+            } else {
+                groups.push({ heading: null, items: [{ feature }] });
+            }
+        });
+
+        for (const group of groups) {
+            if (group.heading === target || group.items.some(({ feature }) => feature === target)) {
+                if (group.heading) {
+                    return { heading: group.heading, items: group.items };
+                }
+                if (target) {
+                    return { heading: target, items: [] };
+                }
+            }
+        }
     }
 
     return null;

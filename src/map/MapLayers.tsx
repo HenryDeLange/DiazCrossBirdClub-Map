@@ -1,8 +1,8 @@
 import { memo, useEffect, useState } from 'react';
 import { LayerGroup, LayersControl, TileLayer, useMap } from 'react-leaflet';
 import { outings } from './geojson/outings';
-import { routes } from './geojson/routes';
 import { points } from './geojson/points';
+import { routes } from './geojson/routes';
 import { spots } from './geojson/spots';
 import { GenericGeoJSONLayer, SpotNameLabels } from './layers/GenericGeoJSONLayer';
 import { LayerStateSync } from './layers/LayerStateSync';
@@ -20,17 +20,21 @@ const subdomains = ['mt0', 'mt1', 'mt2', 'mt3'];
 const maxZoom = 20;
 const spotLabelMinZoom = 15;
 const locationLabelMinZoom = 13;
+const shapeLayerMinZoom = 10;
 
 export const MapLayers = memo(function MapLayers({ isDarkMode, layerState, onLayerStateChange, onTextMarkerClick }: Readonly<MapLayersProps>) {
     const map = useMap();
     const [showSpotLabels, setShowSpotLabels] = useState(() => map.getZoom() >= spotLabelMinZoom);
+    const [showShapeLayers, setShowShapeLayers] = useState(() => map.getZoom() >= shapeLayerMinZoom);
 
     useEffect(() => {
         const updateLabelVisibility = () => {
             const zoom = map.getZoom();
             const shouldShowSpotLabels = zoom >= spotLabelMinZoom;
+            const shouldShowShapeLayers = zoom >= shapeLayerMinZoom;
             map.getContainer().classList.toggle('hide-location-labels', zoom < locationLabelMinZoom);
             setShowSpotLabels((current) => current === shouldShowSpotLabels ? current : shouldShowSpotLabels);
+            setShowShapeLayers((current) => current === shouldShowShapeLayers ? current : shouldShowShapeLayers);
         };
 
         updateLabelVisibility();
@@ -69,7 +73,7 @@ export const MapLayers = memo(function MapLayers({ isDarkMode, layerState, onLay
                 </LayersControl.BaseLayer>
                 <LayersControl.Overlay name='Birding Routes' checked={layerState.overlays['Birding Routes']}>
                     <LayerGroup>
-                        {routes.map((layer, index) => (
+                        {showShapeLayers && routes.map((layer, index) => (
                             <GenericGeoJSONLayer
                                 key={index}
                                 layer={layer}
@@ -80,14 +84,14 @@ export const MapLayers = memo(function MapLayers({ isDarkMode, layerState, onLay
                 </LayersControl.Overlay>
                 <LayersControl.Overlay name='Birding Points' checked={layerState.overlays['Birding Points']}>
                     <LayerGroup>
-                        {points.map((layer, index) => (
+                        {showShapeLayers && points.map((layer, index) => (
                             <GenericGeoJSONLayer
                                 key={index}
                                 layer={layer}
                                 onTextMarkerClick={(searchText) => onTextMarkerClick(searchText, 'Points')}
                             />
                         ))}
-                        {showSpotLabels && points.map((layer, index) => (
+                        {showShapeLayers && showSpotLabels && points.map((layer, index) => (
                             <SpotNameLabels
                                 key={`spot-label-${index}`}
                                 layer={layer}
@@ -98,14 +102,14 @@ export const MapLayers = memo(function MapLayers({ isDarkMode, layerState, onLay
                 </LayersControl.Overlay>
                 <LayersControl.Overlay name='Birding Spots' checked={layerState.overlays['Birding Spots']}>
                     <LayerGroup>
-                        {spots.map((layer, index) => (
+                        {showShapeLayers && spots.map((layer, index) => (
                             <GenericGeoJSONLayer
                                 key={index}
                                 layer={layer}
                                 onTextMarkerClick={(searchText) => onTextMarkerClick(searchText, 'Spots')}
                             />
                         ))}
-                        {showSpotLabels && spots.map((layer, index) => (
+                        {showShapeLayers && showSpotLabels && spots.map((layer, index) => (
                             <SpotNameLabels
                                 key={`spot-label-${index}`}
                                 layer={layer}
@@ -116,14 +120,14 @@ export const MapLayers = memo(function MapLayers({ isDarkMode, layerState, onLay
                 </LayersControl.Overlay>
                 <LayersControl.Overlay name='Birding Outings' checked={layerState.overlays['Birding Outings']}>
                     <LayerGroup>
-                        {outings.map((layer, index) => (
+                        {showShapeLayers && outings.map((layer, index) => (
                             <GenericGeoJSONLayer
                                 key={index}
                                 layer={layer}
                                 onTextMarkerClick={(searchText) => onTextMarkerClick(searchText, 'Outings')}
                             />
                         ))}
-                        {showSpotLabels && outings.map((layer, index) => (
+                        {showShapeLayers && showSpotLabels && outings.map((layer, index) => (
                             <SpotNameLabels
                                 key={`spot-label-${index}`}
                                 layer={layer}

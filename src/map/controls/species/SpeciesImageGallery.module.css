@@ -188,6 +188,14 @@
     padding: 0 0.75rem;
 }
 
+.viewerHeaderLeading {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 0.25rem;
+}
+
 .viewerTitle {
     min-width: 0;
     flex: 1 1 auto;

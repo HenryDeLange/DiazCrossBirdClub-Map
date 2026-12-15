@@ -30,6 +30,7 @@ export function LocationsControl({
     onLocationSelected,
     onSearchChanged,
     onSearchCleared,
+    onUniqueLocationMatch,
     initialSearchQuery,
     initialTab,
     initialFocusQuery,
@@ -45,13 +46,14 @@ export function LocationsControl({
                 onClose={onClose}
                 onOpenInat={onOpenInat}
                 onLocationSelected={onLocationSelected}
+                onUniqueLocationMatch={onUniqueLocationMatch}
                 initialFocusQuery={initialFocusQuery}
                 expandedLocationName={expandedLocationName}
                 onOpenAstronomy={onOpenAstronomy}
                 onOpenTides={onOpenTides}
             />
         )
-    })), [expandedLocationName, initialFocusQuery, onClose, onLocationSelected, onOpenAstronomy, onOpenInat, onOpenTides]);
+    })), [expandedLocationName, initialFocusQuery, onClose, onLocationSelected, onOpenAstronomy, onOpenInat, onOpenTides, onUniqueLocationMatch]);
     const allContent = useMemo(() => (searchQuery: string) => (
         <LocationFeatureDetails
             sources={locationCollectionSources}
@@ -59,12 +61,13 @@ export function LocationsControl({
             onClose={onClose}
             onOpenInat={onOpenInat}
             onLocationSelected={onLocationSelected}
+            onUniqueLocationMatch={onUniqueLocationMatch}
             initialFocusQuery={initialFocusQuery}
             expandedLocationName={expandedLocationName}
             onOpenAstronomy={onOpenAstronomy}
             onOpenTides={onOpenTides}
         />
-    ), [expandedLocationName, initialFocusQuery, onClose, onLocationSelected, onOpenAstronomy, onOpenInat, onOpenTides]);
+    ), [expandedLocationName, initialFocusQuery, onClose, onLocationSelected, onOpenAstronomy, onOpenInat, onOpenTides, onUniqueLocationMatch]);
 
     return (
         <>

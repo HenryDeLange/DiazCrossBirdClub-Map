@@ -4,7 +4,7 @@ import drawerStyles from '../../components/MapDrawer.module.css';
 import { findLocationGroupByName, focusLocationGroup } from '../../locationUtils';
 import styles from './LocationFeatureDetails.module.css';
 import { LocationFeatureGroup } from './LocationFeatureGroup';
-import { buildFeatureGroups, filterFeatureGroups } from './locationFeatureUtils';
+import { buildFeatureGroups, filterFeatureGroups, matchesLocationFeatureQuery } from './locationFeatureUtils';
 import type { FeatureDetailsProps, FeatureGroup } from './types';
 
 export function LocationFeatureDetails({
@@ -13,6 +13,7 @@ export function LocationFeatureDetails({
     onClose,
     onOpenInat,
     onLocationSelected,
+    onUniqueLocationMatch = () => {},
     initialFocusQuery,
     expandedLocationName,
     onOpenAstronomy,
@@ -24,8 +25,9 @@ export function LocationFeatureDetails({
     const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
     const sourceGeojson = useMemo(() => sources.flatMap(({ geojson }) => geojson), [sources]);
     const handleGroupToggle = useCallback((groupKey: string, isExpanded: boolean) => {
-        setExpandedGroups((current) => ({ ...current, [groupKey]: isExpanded }));
-    }, []);
+        const expansionKey = getExpansionKey(normalizedQuery, groupKey);
+        setExpandedGroups((current) => ({ ...current, [expansionKey]: isExpanded }));
+    }, [normalizedQuery]);
 
     useEffect(() => {
         if (!initialFocusQuery || hasHandledInitialFocus.current) {
@@ -56,6 +58,67 @@ export function LocationFeatureDetails({
         )))
         .sort((left, right) => compareNames(getGroupName(left.group), getGroupName(right.group))), [normalizedQuery, sources]);
 
+    const uniqueLocationMatch = useMemo(() => {
+        if (!normalizedQuery) {
+            return null;
+        }
+
+        const matchedLocationNames = new Set<string>();
+        allGroups.forEach(({ group }) => {
+            const headingMatches = matchesLocationFeatureQuery(group.heading, normalizedQuery);
+            const matchingItems = group.items.filter(({ feature }) =>
+                matchesLocationFeatureQuery(feature, normalizedQuery));
+
+            if (group.heading) {
+                if (headingMatches || matchingItems.length > 0) {
+                    const headingName = group.heading.properties.name?.trim();
+                    if (headingName) {
+                        matchedLocationNames.add(headingName);
+                    }
+                }
+                return;
+            }
+
+            matchingItems.forEach(({ feature }) => {
+                const itemName = feature.properties.name?.trim();
+                if (itemName) {
+                    matchedLocationNames.add(itemName);
+                }
+            });
+        });
+
+        return matchedLocationNames.size === 1
+            ? matchedLocationNames.values().next().value as string
+            : null;
+    }, [allGroups, normalizedQuery]);
+
+    useEffect(() => {
+        if (!normalizedQuery) {
+            onUniqueLocationMatch(null);
+            return;
+        }
+
+        if (!uniqueLocationMatch) {
+            onUniqueLocationMatch(null);
+            return;
+        }
+
+        onUniqueLocationMatch(uniqueLocationMatch);
+
+        for (const { group } of allGroups) {
+            if (group.heading?.properties.name === uniqueLocationMatch) {
+                focusLocationGroup(map, group.heading, group.items);
+                return;
+            }
+
+            const matchingItem = group.items.find(({ feature }) => feature.properties.name === uniqueLocationMatch);
+            if (matchingItem) {
+                focusLocationGroup(map, matchingItem.feature, []);
+                return;
+            }
+        }
+    }, [allGroups, map, normalizedQuery, onUniqueLocationMatch, uniqueLocationMatch]);
+
     if (allGroups.length === 0) {
         return <div className={drawerStyles.empty}>No locations match your search.</div>;
     }
@@ -66,6 +129,10 @@ export function LocationFeatureDetails({
                 const isInitiallyExpandedGroup = expandedLocationName
                     ? groupContainsLocation(group, expandedLocationName)
                     : false;
+                const expansionKey = getExpansionKey(normalizedQuery, groupKey);
+                const isExpanded = normalizedQuery && uniqueLocationMatch
+                    ? groupContainsLocation(group, uniqueLocationMatch)
+                    : expandedGroups[expansionKey] ?? isInitiallyExpandedGroup;
 
                 return (
                     <LocationFeatureGroup
@@ -73,7 +140,7 @@ export function LocationFeatureDetails({
                         group={group}
                         groupKey={groupKey}
                         tab={tab}
-                        isExpanded={expandedGroups[groupKey] ?? isInitiallyExpandedGroup}
+                        isExpanded={isExpanded}
                         onToggle={handleGroupToggle}
                         onClose={onClose}
                         onOpenInat={onOpenInat}
@@ -102,4 +169,8 @@ function getGroupName(group: FeatureGroup): string {
 
 function compareNames(left: string, right: string): number {
     return left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' });
+}
+
+function getExpansionKey(searchQuery: string, groupKey: string): string {
+    return searchQuery ? `search:${searchQuery}:${groupKey}` : `location:${groupKey}`;
 }

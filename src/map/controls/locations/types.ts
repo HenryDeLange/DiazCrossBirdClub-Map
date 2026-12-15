@@ -14,6 +14,7 @@ export type LocationsControlProps = {
     onLocationSelected: (locationName: string) => void;
     onSearchChanged: (searchQuery: string) => void;
     onSearchCleared: () => void;
+    onUniqueLocationMatch?: (locationName: string | null) => void;
     initialSearchQuery?: string;
     initialTab?: LocationTabName;
     initialFocusQuery?: string;
@@ -43,6 +44,7 @@ export type FeatureDetailsProps = {
     onClose: () => void;
     onOpenInat: (locationName: string, tab: LocationTabName) => void;
     onLocationSelected: (locationName: string) => void;
+    onUniqueLocationMatch?: (locationName: string | null) => void;
     initialFocusQuery?: string;
     expandedLocationName?: string;
     onOpenAstronomy: (location: AstronomyLocation, tab: LocationTabName) => void;

@@ -98,6 +98,19 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
     const currentIndex = Math.min(selectedIndex, Math.max(0, occurrences.length - 1));
     const selected = occurrences[currentIndex];
     const images = useMemo(() => selected ? parseOccurrenceImages([selected]) : [], [selected]);
+    const selectedSpecies = useMemo<SpeciesLayerSelection & { gbifTaxonKey: number }>(() => {
+        if (!selected) {
+            return species;
+        }
+
+        const inatObservationId = getINatObservationId(selected);
+        return {
+            ...species,
+            externalUrl: inatObservationId
+                ? `https://www.inaturalist.org/observations/${inatObservationId}`
+                : `https://www.gbif.org/occurrence/${selected.key}`
+        };
+    }, [selected, species]);
     const limited = rawOffset >= maximumOffset && !endOfRecords;
     const hasMore = !endOfRecords && !limited;
 
@@ -613,7 +626,7 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
                                 key={selected.key}
                                 imageAlt={selectedNames?.displayName ?? 'Observation'}
                                 images={images}
-                                species={species}
+                                species={selectedSpecies}
                                 activeSpeciesLayer={activeSpeciesLayer}
                                 onShowSpeciesLayer={onShowSpeciesLayer}
                                 onClearSpeciesLayer={onClearSpeciesLayer}

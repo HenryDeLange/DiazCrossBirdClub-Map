@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Copyright, ExternalLink, Hd, Image as ImageIcon, ImageDown, LayoutGrid, MapPin, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Copyright, ExternalLink, Hd, Image as ImageIcon, ImageDown, LayoutGrid, MapPin, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { SpeciesMapLayerButton } from './SpeciesCardActions';
@@ -210,6 +210,14 @@ export function SpeciesImageViewer({
     const hasImageNavigation = images.length > 1 || hasMoreImages;
     const externalUrl = species.externalUrl
         ?? (species.gbifTaxonKey ? `https://www.gbif.org/species/${species.gbifTaxonKey}` : undefined);
+    const externalLinkLabel = externalUrl?.includes('/occurrence/')
+        || externalUrl?.includes('/observations/')
+        ? `Open ${species.displayName} observation record`
+        : `Open ${species.displayName} external taxon page`;
+    const externalLinkTitle = externalUrl?.includes('/occurrence/')
+        || externalUrl?.includes('/observations/')
+        ? `Open ${species.displayName} observation record`
+        : `Open ${species.displayName} taxon page`;
     const previousImage = canNavigatePrevious
         ? images[(imageIndex - 1 + images.length) % images.length]
         : null;
@@ -422,7 +430,18 @@ export function SpeciesImageViewer({
                 tabIndex={-1}
             >
                 <header className={styles.viewerHeader}>
-                    <span className={styles.viewerTitle} title={imageAlt}>{imageAlt}</span>
+                    <div className={styles.viewerHeaderLeading}>
+                        <button
+                            type='button'
+                            className={styles.headerButton}
+                            aria-label='Back'
+                            title='Back'
+                            onClick={closeFromButton}
+                        >
+                            <ArrowLeft aria-hidden='true' />
+                        </button>
+                        <span className={styles.viewerTitle} title={imageAlt}>{imageAlt}</span>
+                    </div>
                     <div className={styles.viewerHeaderActions}>
                         {(images.length > 1 || hasMoreImages) && (
                             <button
@@ -599,8 +618,8 @@ export function SpeciesImageViewer({
                                     href={externalUrl}
                                     target='_blank'
                                     rel='noreferrer'
-                                    aria-label={`Open ${species.displayName} external taxon page`}
-                                    title={`Open ${species.displayName} taxon page`}
+                                    aria-label={externalLinkLabel}
+                                    title={externalLinkTitle}
                                 >
                                     <ExternalLink aria-hidden='true' />
                                 </a>
