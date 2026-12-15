@@ -155,7 +155,6 @@ export default function BirdingMap() {
     const clampedDrawerHeight = clampDrawerHeight(drawerHeight, mapHeight);
 
     const closeLocationsDrawer = useCallback(() => {
-        setLocationSearchQuery('');
         setInitialFocusQuery('');
         setExpandedLocationName('');
         setSelectedLocationsTab(undefined);
@@ -471,6 +470,7 @@ export default function BirdingMap() {
     }, []);
 
     const handleLocationSearchCleared = useCallback(() => {
+        setLocationSearchQuery('');
         closeLocationsDrawer();
     }, [closeLocationsDrawer]);
 
@@ -505,7 +505,6 @@ export default function BirdingMap() {
         setTidesLocation(null);
         setInatLocationName(locationName);
         setSelectedLocationsTab(tab);
-        setSpeciesGridSearchQuery('');
         setSpeciesGridSearchVersion((current) => current + 1);
         openNestedDrawer('inat');
     }, [openNestedDrawer]);
@@ -527,7 +526,6 @@ export default function BirdingMap() {
         setInatLocationName(null);
         setAstronomyLocation(null);
         setTidesLocation(null);
-        setSpeciesGridSearchQuery('');
         setSpeciesGridSearchVersion((current) => current + 1);
         toggleDrawer('inat');
     }, [toggleDrawer]);
@@ -658,6 +656,7 @@ export default function BirdingMap() {
                 onBack={openDrawer === 'inat' && drawerBackTarget !== null ? handleDrawerBack : undefined}
                 locationName={inatLocationName ?? undefined}
                 initialSearchQuery={speciesGridSearchQuery}
+                onSearchChanged={setSpeciesGridSearchQuery}
                 onToggle={handleToggleInat}
                 onShowSpeciesLayer={handleShowSpeciesLayer}
                 onOpenObservations={handleOpenSpeciesObservations}
@@ -704,6 +703,7 @@ export default function BirdingMap() {
                 initialFocusQuery={initialFocusQuery || undefined}
                 expandedLocationName={expandedLocationName || undefined}
                 searchVersion={locationSearchVersion}
+                onSearchChanged={setLocationSearchQuery}
             />
             <TidesControl
                 drawerHeight={clampedDrawerHeight}

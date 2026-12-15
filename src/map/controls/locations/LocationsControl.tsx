@@ -28,6 +28,7 @@ export function LocationsControl({
     onOpenAstronomy,
     onOpenTides,
     onLocationSelected,
+    onSearchChanged,
     onSearchCleared,
     initialSearchQuery,
     initialTab,
@@ -88,6 +89,7 @@ export function LocationsControl({
                     allContent={allContent}
                     initialSearchQuery={initialSearchQuery}
                     initialTab={initialTab}
+                    onSearchChanged={onSearchChanged}
                     onSearchCleared={onSearchCleared}
                 />
             </MapDrawer>

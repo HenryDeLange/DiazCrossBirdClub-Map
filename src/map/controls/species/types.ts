@@ -59,6 +59,7 @@ export type SpeciesListControlProps = {
     isOpen: boolean;
     onToggle: () => void;
     initialSearchQuery?: string;
+    onSearchChanged: (searchQuery: string) => void;
     onClose: () => void;
     onBack?: () => void;
     locationName?: string;

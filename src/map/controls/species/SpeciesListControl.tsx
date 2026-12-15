@@ -30,7 +30,7 @@ function getStoredSpeciesGridSource(): 'inat' | 'gbif' {
     return window.localStorage.getItem(speciesGridSourceStorageKey) === 'gbif' ? 'gbif' : 'inat';
 }
 
-export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen, onToggle, onClose, onBack, locationName, initialSearchQuery, onShowSpeciesLayer, onOpenObservations, activeSpeciesLayer, onClearSpeciesLayer }: Readonly<SpeciesListControlProps>) {
+export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen, onToggle, onClose, onBack, locationName, initialSearchQuery, onSearchChanged, onShowSpeciesLayer, onOpenObservations, activeSpeciesLayer, onClearSpeciesLayer }: Readonly<SpeciesListControlProps>) {
     const map = useMap();
     const gbifMediaBounds = getBufferedMapBounds(map);
     const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -61,6 +61,7 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
     const handleSearchChange = (value: string) => {
         setSearchInput(value);
         setGlobalSearch(null);
+        onSearchChanged(value);
     };
     const openObservations = (selection: SpeciesLayerSelection) => {
         const bounds = map.getBounds();
@@ -199,7 +200,6 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
                 onClick={() => {
                     if (!isOpen) {
                         inat.reset();
-                        setSearchInput('');
                     }
                     onToggle();
                 }}

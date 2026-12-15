@@ -15,6 +15,7 @@ type LocationTabsProps = {
     allContent: (searchQuery: string) => ReactNode;
     initialSearchQuery?: string;
     initialTab?: LocationTabName;
+    onSearchChanged: (searchQuery: string) => void;
     onSearchCleared: () => void;
 }
 
@@ -22,7 +23,7 @@ type LocationTabSelection = LocationTabName | 'All';
 
 const locationTabNames: LocationTabName[] = ['Outings', 'Spots', 'Routes', 'Points'];
 
-export const LocationTabs = memo(function LocationTabs({ tabs, allContent, initialSearchQuery, initialTab, onSearchCleared }: Readonly<LocationTabsProps>) {
+export const LocationTabs = memo(function LocationTabs({ tabs, allContent, initialSearchQuery, initialTab, onSearchChanged, onSearchCleared }: Readonly<LocationTabsProps>) {
     const [activeTab, setActiveTab] = useState<LocationTabSelection>(
         initialTab && locationTabNames.includes(initialTab) ? initialTab : 'All'
     );
@@ -75,6 +76,10 @@ export const LocationTabs = memo(function LocationTabs({ tabs, allContent, initi
 
         previousSearchQueryRef.current = searchQuery;
     }, [onSearchCleared, searchQuery]);
+
+    useEffect(() => {
+        onSearchChanged(searchQuery);
+    }, [onSearchChanged, searchQuery]);
 
     const handleOptionListKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
         if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {

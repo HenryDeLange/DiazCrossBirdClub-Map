@@ -12,6 +12,7 @@ export type LocationsControlProps = {
     onOpenAstronomy: (location: AstronomyLocation, tab: LocationTabName) => void;
     onOpenTides: (location: AstronomyLocation, tab: LocationTabName) => void;
     onLocationSelected: (locationName: string) => void;
+    onSearchChanged: (searchQuery: string) => void;
     onSearchCleared: () => void;
     initialSearchQuery?: string;
     initialTab?: LocationTabName;
