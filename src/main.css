@@ -138,11 +138,6 @@ svg,
     touch-action: manipulation;
 }
 
-svg.lucide {
-    color: rgb(from currentColor r g b / 1);
-    opacity: 1;
-}
-
 :is(button, a, [role='button']):focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;

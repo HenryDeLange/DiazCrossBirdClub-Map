@@ -230,15 +230,16 @@
     border: 0;
     border-radius: 0.4rem;
     background: transparent;
-    color: var(--drawer-muted);
+    color: var(--drawer-text);
     cursor: pointer;
     transform: translateY(0.4rem);
 }
 
 .showMapLayerButton > svg { width: 1.1rem; height: 1.1rem; }
+.showMapLayerButton[aria-pressed='true'] { color: var(--drawer-muted); }
 .showMapLayerButton:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 @media (hover: hover) {
-    .showMapLayerButton:hover { color: var(--action-color); }
+    .showMapLayerButton:not([aria-pressed='true']):hover { color: var(--action-color); }
 }
 
 @media (max-width: 820px) {

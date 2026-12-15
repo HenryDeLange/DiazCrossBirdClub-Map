@@ -41,6 +41,7 @@ export function SpeciesMapLayerButton({ className, species, onShowSpeciesLayer, 
         <button
             type='button'
             className={className}
+            aria-pressed={isActive}
             onClick={() => isActive ? onClearSpeciesLayer() : onShowSpeciesLayer(species)}
             title={isActive ? `Clear ${label} map layer` : `Show ${label} on the map`}
             aria-label={isActive ? `Clear ${label} occurrence layer on the map` : `Show ${label} occurrence layer on the map`}
