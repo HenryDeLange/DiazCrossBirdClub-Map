@@ -15,6 +15,7 @@ export type INatTaxon = {
     name: string;
     preferred_common_name?: string;
     english_common_name?: string;
+    matched_term?: string;
     default_photo?: INatPhoto;
     taxon_photos?: INatTaxonPhoto[] | null;
     conservation_status?: INatConservationStatus;

@@ -74,6 +74,23 @@ export function getBufferedMapBounds(map: LeafletMap): BufferedMapBounds {
     };
 }
 
+export function getMapVisibleRadiusKm(map: LeafletMap): number {
+    const bounds = getBufferedMapBounds(map);
+    const center = map.getCenter();
+    const corners = [
+        { latitude: bounds.north, longitude: bounds.east },
+        { latitude: bounds.north, longitude: bounds.west },
+        { latitude: bounds.south, longitude: bounds.east },
+        { latitude: bounds.south, longitude: bounds.west }
+    ];
+    return Math.max(...corners.map((corner) => haversineDistanceKm(
+        center.lat,
+        center.lng,
+        corner.latitude,
+        corner.longitude
+    )));
+}
+
 function createBoundsQuery(bounds: BufferedMapBounds): URLSearchParams {
     const { north, east, south, west } = bounds;
     return new URLSearchParams({
@@ -87,4 +104,14 @@ function createBoundsQuery(bounds: BufferedMapBounds): URLSearchParams {
 function roundOutward(value: number, direction: 'min' | 'max'): number {
     const rounded = (direction === 'max' ? Math.ceil(value * boundsMultiplier) : Math.floor(value * boundsMultiplier)) / boundsMultiplier;
     return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+function haversineDistanceKm(latitude1: number, longitude1: number, latitude2: number, longitude2: number): number {
+    const radians = (degrees: number) => degrees * (Math.PI / 180);
+    const latitudeDelta = radians(latitude2 - latitude1);
+    const longitudeDeltaDegrees = ((longitude2 - longitude1 + 540) % 360) - 180;
+    const longitudeDelta = radians(longitudeDeltaDegrees);
+    const haversine = Math.sin(latitudeDelta / 2) ** 2
+        + Math.cos(radians(latitude1)) * Math.cos(radians(latitude2)) * Math.sin(longitudeDelta / 2) ** 2;
+    return 6371 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
 }

@@ -1,4 +1,5 @@
 import type { INatConservationStatus, INatCount, INatSpeciesCount } from '../../iNatTypes';
+import type { SelectedOccurrenceScope } from '../../layers/SpeciesOccurrenceLayer';
 
 export type GbifSpecies = {
     speciesKey: number;
@@ -64,7 +65,7 @@ export type SpeciesListControlProps = {
     onBack?: () => void;
     locationName?: string;
     onShowSpeciesLayer: (selection: SpeciesLayerSelection) => void;
-    onOpenObservations: (selection: SpeciesLayerSelection, geometry: string, source: 'inat' | 'gbif') => void;
+    onOpenObservations: (selection: SpeciesLayerSelection, scope: SelectedOccurrenceScope, source: 'inat' | 'gbif') => void;
     activeSpeciesLayer: ActiveSpeciesLayer | null;
     onClearSpeciesLayer: () => void;
 }

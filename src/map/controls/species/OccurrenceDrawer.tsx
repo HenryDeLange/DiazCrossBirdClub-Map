@@ -74,6 +74,16 @@ function getStoredPhotosOnly(): boolean {
     return window.localStorage.getItem(observationPhotosOnlyStorageKey) === 'true';
 }
 
+function getOccurrenceScopeDescription(scope: SelectedOccurrenceScope): string {
+    if (scope.kind === 'radius') {
+        return `within ${scope.radiusKm.toLocaleString()} km`;
+    }
+    if (scope.kind === 'global') {
+        return 'globally';
+    }
+    return scope.kind === 'bounds' ? 'in the visible map area' : 'for this hexagon';
+}
+
 export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBack, height, onHeightChange, activeSpeciesLayer, onShowSpeciesLayer, onClearSpeciesLayer }: Readonly<OccurrenceDrawerProps>) {
     const [occurrences, setOccurrences] = useState<Occurrence[]>([]);
     const [totalCount, setTotalCount] = useState<number | null>(null);
@@ -110,7 +120,14 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
         window.localStorage.setItem(observationPhotosOnlyStorageKey, String(photosOnly));
     }, [photosOnly]);
 
-    const searchGeometry = scope.kind === 'hex' ? scope.hex.geometry : scope.geometry;
+    const searchGeometry = scope.kind === 'hex'
+        ? scope.hex.geometry
+        : scope.kind === 'bounds'
+            ? scope.geometry
+            : undefined;
+    const searchGeoDistance = scope.kind === 'radius'
+        ? `${scope.latitude},${scope.longitude},${scope.radiusKm}km`
+        : undefined;
     const currentIndex = Math.min(selectedIndex, Math.max(0, occurrences.length - 1));
     const selected = occurrences[currentIndex];
     const images = useMemo(() => selected ? parseOccurrenceImages([selected]) : [], [selected]);
@@ -173,10 +190,14 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
                 const limit = Math.min(pageSize, maximumOffset - offset);
                 const params = new URLSearchParams({
                     taxonKey: String(species.gbifTaxonKey),
-                    geometry: searchGeometry,
                     limit: String(limit),
                     offset: String(offset)
                 });
+                if (searchGeometry) {
+                    params.set('geometry', searchGeometry);
+                } else if (searchGeoDistance) {
+                    params.set('geoDistance', searchGeoDistance);
+                }
                 addGbifOccurrenceFilters(params);
                 if (source === 'inat') {
                     params.set('dataset_key', inatGbifDatasetKey);
@@ -230,7 +251,7 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
                 }
             }
         }
-    }, [isOpen, photosOnly, searchGeometry, source, species.gbifTaxonKey]);
+    }, [isOpen, photosOnly, searchGeoDistance, searchGeometry, source, species.gbifTaxonKey]);
 
     useEffect(() => {
         if (!isOpen) {
@@ -643,8 +664,8 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
                     <div className={drawerStyles.empty}>{limited
                         ? 'No eligible records were found within the first 100,000 GBIF records.'
                         : photosOnly
-                            ? `No eligible observations with photos were found ${scope.kind === 'bounds' ? 'in the visible map area' : 'for this hexagon'}.`
-                            : `No eligible records were found ${scope.kind === 'bounds' ? 'in the visible map area' : 'for this hexagon'}.`}</div>
+                            ? `No eligible observations with photos were found ${getOccurrenceScopeDescription(scope)}.`
+                            : `No eligible records were found ${getOccurrenceScopeDescription(scope)}.`}</div>
                 )}
                 {selected && viewMode === 'single' && (
                     <div className={styles.single}>

@@ -340,7 +340,7 @@ export default function BirdingMap() {
         openNestedDrawer('occurrence');
     }, [activeSpeciesLayer, openNestedDrawer]);
 
-    const handleOpenSpeciesObservations = useCallback((selection: SpeciesLayerSelection, geometry: string, source: 'inat' | 'gbif') => {
+    const handleOpenSpeciesObservations = useCallback((selection: SpeciesLayerSelection, scope: SelectedOccurrenceScope, source: 'inat' | 'gbif') => {
         observationMatchControllerRef.current?.abort();
         const openOccurrenceDrawer = (taxonKey: number) => {
             if (openDrawerRef.current !== 'inat') {
@@ -349,7 +349,7 @@ export default function BirdingMap() {
             hexSelectionIdRef.current += 1;
             setSelectedHex({
                 id: hexSelectionIdRef.current,
-                scope: { kind: 'bounds', geometry },
+                scope,
                 species: {
                     gbifTaxonKey: taxonKey,
                     scientificName: selection.scientificName,
@@ -573,8 +573,6 @@ export default function BirdingMap() {
 
         const onPopState = (event: PopStateEvent) => {
             if (event.state?.drawer === openDrawerRef.current) {
-                nestedDrawerHistoryEntryRef.current = false;
-                setDrawerBackTarget(null);
                 return;
             }
 

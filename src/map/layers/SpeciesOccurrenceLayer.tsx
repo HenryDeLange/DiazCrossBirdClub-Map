@@ -14,7 +14,9 @@ export type SelectedOccurrenceHex = {
 
 export type SelectedOccurrenceScope =
     | { kind: 'hex'; hex: SelectedOccurrenceHex }
-    | { kind: 'bounds'; geometry: string };
+    | { kind: 'bounds'; geometry: string }
+    | { kind: 'radius'; latitude: number; longitude: number; radiusKm: number }
+    | { kind: 'global' };
 
 type SpeciesOccurrenceLayerProps = {
     taxonKey: number;

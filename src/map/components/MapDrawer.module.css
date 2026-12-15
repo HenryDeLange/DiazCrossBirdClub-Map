@@ -18,7 +18,7 @@
 .open { transform: translateY(0); opacity: 1; }
 .settled { transform: none; transition: opacity 300ms ease-out; }
 .closing { transform: translateY(100%); opacity: 0; }
-.topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; min-height: 2.1rem; padding: 0 var(--drawer-inset); flex-shrink: 0; }
+.topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; min-height: 2.1rem; padding: 0.125rem 0.125rem 0; flex-shrink: 0; }
 .topbarContext { display: flex; align-items: center; min-width: 0; gap: 0.45rem; }
 .topbarContextLabel { min-width: 0; overflow: hidden; color: var(--drawer-muted); font-size: 1rem; font-weight: 800; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
 .topbarButton,
@@ -99,11 +99,6 @@
     .headerWithCenter { gap: 0.25rem; padding-inline: var(--drawer-inset); }
     .title { font-size: 1.08rem; }
     .topbarContextLabel { font-size: 0.76rem; }
-    .topbarButton,
-    .topbarContext > :is(a, button),
-    .dragHandle { min-height: 2.75rem; }
-    .topbarButton,
-    .topbarContext > :is(a, button) { width: 2.75rem; }
     :global(.drawer-header-action) { width: 2.75rem; height: 2.75rem; }
     .locationFilters { display: flex; gap: 0.5rem; padding-bottom: 0.6rem; }
     .tabs { display: none; }
