@@ -18,7 +18,9 @@ type SpeciesMapLayerButtonProps = Omit<SpeciesCardActionsProps, 'attribution'> &
 export function SpeciesCardActions({ attribution, species, onShowSpeciesLayer, activeSpeciesLayer, onClearSpeciesLayer }: Readonly<SpeciesCardActionsProps>) {
     return (
         <div className={styles.cardActions}>
-            <SpeciesMetadataIndicators attribution={attribution} />
+            <span className={styles.cardCopyrightAction}>
+                <SpeciesMetadataIndicators attribution={attribution} />
+            </span>
             <SpeciesMapLayerButton
                 className={styles.showMapLayerButton}
                 species={species}

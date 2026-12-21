@@ -52,6 +52,18 @@ export function getGbifDatasetLabel(datasetName: string | undefined): string {
     if (/^Southern African Bird Atlas Project 2$/i.test(name)) {
         return 'SABAP2';
     }
+    if (/^Southern African Bird Atlas Project$/i.test(name)) {
+        return 'SABAP';
+    }
+    if (/^Natural History Museum \(London\) Collection Specimens$/i.test(name)) {
+        return 'NHM - London';
+    }
+    if (/^SAFRING:\s*Historical Bird Ringing Records \(2005-2009\)$/i.test(name)) {
+        return 'SAFRING';
+    }
+    if (/^Xeno-canto\s*[-\u2013\u2014]\s*Bird sounds from around the world$/i.test(name)) {
+        return 'Xeno-canto';
+    }
     if (/^Birda\s*[-\u2013\u2014]\s*Global Observation Dataset$/i.test(name)) {
         return 'Birda';
     }

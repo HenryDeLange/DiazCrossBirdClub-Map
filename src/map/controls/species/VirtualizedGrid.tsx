@@ -59,6 +59,11 @@ export function VirtualizedGrid<T>({
     const rowVirtualizer = useVirtualizer({
         count: rowCount,
         getScrollElement: () => scrollElementRef.current,
+        getItemKey: (rowIndex) => {
+            const firstItemIndex = rowIndex * columns;
+            const item = items[firstItemIndex];
+            return item === undefined ? `row-${rowIndex}` : getItemKey(item, firstItemIndex);
+        },
         estimateSize: () => estimateRowSize
             ?? Math.max(minItemWidth, (containerWidth - rowGap * (columns - 1)) / columns) + rowGap,
         overscan: 1
@@ -66,7 +71,7 @@ export function VirtualizedGrid<T>({
 
     useEffect(() => {
         rowVirtualizer.measure();
-    }, [columns, rowVirtualizer]);
+    }, [columns, items, rowVirtualizer]);
 
     return (
         <div ref={canvasRef} className={className} style={{ height: rowVirtualizer.getTotalSize() }}>

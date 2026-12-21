@@ -58,7 +58,6 @@
     width: 2.25rem;
     height: 2.25rem;
     color: var(--drawer-muted);
-    opacity: 0.28;
 }
 
 .conservationBadge {
@@ -337,6 +336,108 @@
     filter: none;
 }
 
+.audioViewer {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    box-sizing: border-box;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    padding: 0;
+    pointer-events: auto;
+}
+
+.audioPreview {
+    display: grid;
+    width: min(42rem, calc(100% - 2rem));
+    max-height: calc(100% - 2rem);
+    place-items: center;
+}
+
+.audioPlaceholder {
+    display: grid;
+    width: 12rem;
+    height: 12rem;
+    max-width: 60vw;
+    max-height: 60vh;
+    aspect-ratio: 1;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--drawer-card);
+    color: var(--drawer-text);
+}
+
+.audioPlaceholder svg {
+    width: 4rem;
+    height: 4rem;
+}
+
+.audioControls {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 5;
+    display: grid;
+    width: min(40rem, calc(100% - 2rem));
+    box-sizing: border-box;
+    grid-template-columns: 2.5rem 2.5rem minmax(5rem, 1fr) auto;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.55rem;
+    border: 1px solid var(--control-border);
+    border-radius: 0.55rem;
+    background: var(--control-bg);
+    box-shadow: 0 2px 10px var(--button-shadow);
+    transform: translate(-50%, -50%);
+}
+
+.audioControlButton {
+    display: grid;
+    width: 2.5rem;
+    height: 2.5rem;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--control-text);
+    cursor: pointer;
+}
+
+.audioControlButton:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+.audioControlButton svg {
+    width: 1.35rem;
+    height: 1.35rem;
+}
+
+.audioProgress {
+    width: 100%;
+    min-width: 0;
+    accent-color: var(--action-color);
+}
+
+.audioTime {
+    min-width: 6.5rem;
+    color: var(--drawer-muted);
+    font-size: 0.72rem;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.audioElement {
+    display: none;
+}
+
 .imageMetadataOverlay {
     position: absolute;
     top: 0.75rem;
@@ -493,6 +594,20 @@
     height: auto;
     aspect-ratio: 1;
     object-fit: cover;
+}
+
+.gridAudioIconFrame {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    place-items: center;
+    background: var(--drawer-card);
+    color: var(--drawer-text);
+}
+
+.gridAudioIconFrame svg {
+    width: 2.25rem;
+    height: 2.25rem;
 }
 
 .gridLabels {
@@ -688,4 +803,29 @@
     }
 
     .gridViewport { grid-template-columns: repeat(auto-fill, minmax(min(6rem, 100%), 1fr)); }
+
+    .audioViewer {
+        padding: 0;
+    }
+
+    .audioControls {
+        top: 50%;
+        bottom: auto;
+        width: calc(100% - 1.5rem);
+        max-width: 28rem;
+        grid-template-columns: 2.25rem 2.25rem minmax(3rem, 1fr);
+        gap: 0.25rem;
+        padding: 0.35rem;
+        z-index: 5;
+        transform: translate(-50%, -50%);
+    }
+
+    .audioControlButton {
+        width: 2.25rem;
+        height: 2.25rem;
+    }
+
+    .audioTime {
+        display: none;
+    }
 }

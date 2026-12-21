@@ -32,9 +32,11 @@ export type SpeciesLayerSelection = {
 export type SpeciesImage = {
     id: string;
     source: 'inat' | 'gbif';
+    kind?: 'image' | 'audio';
     thumbnailUrl: string;
     largeUrl?: string;
     fullUrl: string;
+    audioUrl?: string;
     attribution?: string;
     credits?: SpeciesImageCredits;
     location?: SpeciesImageLocation;

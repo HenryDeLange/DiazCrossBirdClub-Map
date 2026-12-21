@@ -22,7 +22,7 @@ body,
     --drawer-bg: rgb(238, 238, 238);
     --drawer-card: rgb(245, 245, 245);
     --drawer-text: #111;
-    --drawer-muted: rgba(43, 43, 43, 0.72);
+    --drawer-muted: #626262;
     --action-color: #169daf;
     --overlay-backdrop: rgba(22, 22, 22, 0.42);
     --popup-shadow: #000;
@@ -48,7 +48,7 @@ body,
         --drawer-bg: rgb(22, 22, 22);
         --drawer-card: rgb(37, 37, 37);
         --drawer-text: #fdfdfd;
-        --drawer-muted: rgba(255, 255, 255, 0.66);
+        --drawer-muted: #b8b8b8;
         --action-color: #2aaec0;
         --overlay-backdrop: rgba(0, 0, 0, 0.58);
         --popup-shadow: #000;
@@ -73,7 +73,7 @@ body,
     --drawer-bg: rgb(22, 22, 22);
     --drawer-card: rgb(37, 37, 37);
     --drawer-text: #fdfdfd;
-    --drawer-muted: rgba(255, 255, 255, 0.66);
+    --drawer-muted: #b8b8b8;
     --action-color: #2aaec0;
     --overlay-backdrop: rgba(0, 0, 0, 0.58);
     --popup-shadow: #000;

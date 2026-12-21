@@ -37,7 +37,7 @@ export type GbifOccurrence = GbifOccurrenceStatus & {
     locality?: string | null;
     verbatimLocality?: string | null;
     annotations?: GbifAnnotation[];
-    media?: GbifOccurrenceMedia[];
+    media?: GbifOccurrenceMedia[] | GbifOccurrenceMedia;
 }
 
 export function parseOccurrenceImages(occurrences: GbifOccurrence[]): SpeciesImage[] {
@@ -48,7 +48,7 @@ export function parseOccurrenceImages(occurrences: GbifOccurrence[]): SpeciesIma
         if (!isEligibleGbifOccurrence(occurrence)) {
             continue;
         }
-        for (const [mediaIndex, media] of (occurrence.media ?? []).entries()) {
+        for (const [mediaIndex, media] of normalizeOccurrenceMedia(occurrence.media).entries()) {
             if (media.type && media.type !== 'StillImage') {
                 continue;
             }
@@ -96,6 +96,73 @@ export function parseOccurrenceImages(occurrences: GbifOccurrence[]): SpeciesIma
         .map(({ image }) => image);
 }
 
+export function parseOccurrenceAudios(occurrences: GbifOccurrence[]): SpeciesImage[] {
+    const seenIdentifiers = new Set<string>();
+    const audios: SpeciesImage[] = [];
+    for (const occurrence of occurrences) {
+        if (!isEligibleGbifOccurrence(occurrence)) {
+            continue;
+        }
+        const occurrenceMedia = normalizeOccurrenceMedia(occurrence.media);
+        for (const [mediaIndex, media] of occurrenceMedia.entries()) {
+            if (!isAudioMedia(media)) {
+                continue;
+            }
+            const audioUrl = getHttpsMediaUrl(media.identifier);
+            if (!audioUrl || seenIdentifiers.has(audioUrl)) {
+                continue;
+            }
+            seenIdentifiers.add(audioUrl);
+            const labels = getMediaLabels(occurrence, media);
+            audios.push({
+                id: `${occurrence.key ?? 'occurrence'}-audio-${mediaIndex}-${audioUrl}`,
+                source: 'gbif',
+                kind: 'audio',
+                thumbnailUrl: '',
+                fullUrl: audioUrl,
+                audioUrl,
+                attribution: getMediaAttribution(media),
+                credits: {
+                    creator: media.creator,
+                    rightsHolder: media.rightsHolder,
+                    license: media.license,
+                    source: media.source
+                },
+                location: getOccurrenceLocation(occurrence),
+                labels
+            });
+        }
+    }
+    return audios;
+}
+
+export function parseOccurrenceMedia(occurrences: GbifOccurrence[]): SpeciesImage[] {
+    return [
+        ...parseOccurrenceImages(occurrences),
+        ...parseOccurrenceAudios(occurrences)
+    ];
+}
+
+function normalizeOccurrenceMedia(media: GbifOccurrence['media']): GbifOccurrenceMedia[] {
+    if (Array.isArray(media)) {
+        return media;
+    }
+    return media ? [media] : [];
+}
+
+function isAudioMedia(media: GbifOccurrenceMedia): boolean {
+    const type = media.type?.trim();
+    const format = media.format?.trim().toLowerCase();
+    if (type?.toLowerCase() === 'sound') {
+        return true;
+    }
+    if (format?.startsWith('audio/') || format?.includes('mpeg')) {
+        return true;
+    }
+    return Boolean(media.identifier
+        && /\.(?:wav|mp3|m4a|aac|ogg|oga|flac)(?:[?#].*)?$/i.test(media.identifier));
+}
+
 function isXenoCantoMedia(media: GbifOccurrenceMedia): boolean {
     return [media.identifier, media.source, media.title, media.description, media.creator, media.rightsHolder]
         .some((value) => value !== undefined && /xeno[-\s]?canto/i.test(value));
@@ -125,6 +192,10 @@ function getHttpsImageUrl(value: string | undefined): string | undefined {
     } catch {
         return undefined;
     }
+}
+
+function getHttpsMediaUrl(value: string | undefined): string | undefined {
+    return getHttpsImageUrl(value);
 }
 
 function getMediaAttribution(media: GbifOccurrenceMedia): string | undefined {

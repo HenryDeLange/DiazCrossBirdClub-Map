@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, Copyright, ExternalLink, Hd, Image as ImageIcon, ImageDown, LayoutGrid, MapPin, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Copyright, ExternalLink, Hd, Image as ImageIcon, ImageDown, LayoutGrid, MapPin, Pause, Play, RotateCcw, Volume2, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { SpeciesMapLayerButton } from './SpeciesCardActions';
@@ -195,6 +195,7 @@ export function SpeciesImageViewer({
         return null;
     }
 
+    const isAudio = image.kind === 'audio';
     const largeImageUrl = image.largeUrl ?? image.fullUrl;
     const currentImageUrl = isOriginalImage ? image.fullUrl : largeImageUrl;
     const canToggleImageSize = largeImageUrl !== image.fullUrl;
@@ -203,7 +204,8 @@ export function SpeciesImageViewer({
         || image.credits?.rightsHolder
         || image.credits?.license
     );
-    const isImageLoading = !failedImages.has(currentImageUrl)
+    const isImageLoading = !isAudio
+        && !failedImages.has(currentImageUrl)
         && !loadedImages.has(currentImageUrl);
     const canNavigatePrevious = loopNavigation ? images.length > 1 : imageIndex > 0;
     const canNavigateNext = loopNavigation ? images.length > 1 : imageIndex < images.length - 1;
@@ -352,6 +354,7 @@ export function SpeciesImageViewer({
             allowSwipe
             && wasSinglePointer
             && !wasPinching
+            && !isAudio
             && zoomRef.current <= minimumZoom
             && (canNavigatePrevious || canNavigateNext)
             && swipeAxisRef.current !== 'vertical'
@@ -426,7 +429,7 @@ export function SpeciesImageViewer({
                 }}
                 role='dialog'
                 aria-modal='true'
-                aria-label={`Image of ${imageAlt}`}
+                aria-label={`${isAudio ? 'Audio' : 'Image'} of ${imageAlt}`}
                 tabIndex={-1}
             >
                 <header className={styles.viewerHeader}>
@@ -508,7 +511,13 @@ export function SpeciesImageViewer({
                                         : `View image ${index + 1} of ${images.length}`}
                                     onClick={() => selectImage(index)}
                                 >
-                                    <img src={gridImage.thumbnailUrl} alt='' loading='lazy' decoding='async' />
+                                    {gridImage.kind === 'audio' ? (
+                                        <span className={styles.gridAudioIconFrame}>
+                                            <Volume2 aria-hidden='true' />
+                                        </span>
+                                    ) : (
+                                        <img src={gridImage.thumbnailUrl} alt='' loading='lazy' decoding='async' />
+                                    )}
                                     {gridImage.labels.length > 0 && (
                                         <span className={styles.gridLabels}>{gridImage.labels.slice(0, 2).join(', ')}</span>
                                     )}
@@ -548,6 +557,7 @@ export function SpeciesImageViewer({
                                         : '0%';
                                 const isSlideLoading = !loadedImages.has(slideImageUrl)
                                     && !failedImages.has(slideImageUrl);
+                                const slideIsAudio = slide.image.kind === 'audio';
 
                                 return (
                                     <div
@@ -570,7 +580,14 @@ export function SpeciesImageViewer({
                                                 : 'none'
                                         }}
                                     >
-                                        {failedImages.has(slideImageUrl) ? (
+                                        {slideIsAudio ? (
+                                            isCurrent
+                                                ? <SpeciesAudioPlayer
+                                                    key={slide.image.id}
+                                                    image={slide.image}
+                                                />
+                                                : <SpeciesAudioPreview />
+                                        ) : failedImages.has(slideImageUrl) ? (
                                             <div className={styles.imageError}>Full-size image unavailable</div>
                                         ) : (
                                             <img
@@ -591,7 +608,7 @@ export function SpeciesImageViewer({
                                                 }}
                                             />
                                         )}
-                                        {!isCurrent && isSlideLoading && (
+                                        {!isCurrent && !slideIsAudio && isSlideLoading && (
                                             <div className={styles.fullImageLoading} aria-hidden='true'>
                                                 <ImageDown className={styles.loadingIcon} aria-hidden='true' />
                                             </div>
@@ -611,7 +628,10 @@ export function SpeciesImageViewer({
                                 {image.labels.map((label) => <span className={styles.label} key={label}>{label}</span>)}
                             </div>
                         )}
-                        <div className={styles.viewerControls} onPointerDown={(event) => event.stopPropagation()}>
+                        <div
+                            className={styles.viewerControls}
+                            onPointerDown={(event) => event.stopPropagation()}
+                        >
                             {externalUrl && (
                                 <a
                                     className={styles.viewerExternalLink}
@@ -631,65 +651,187 @@ export function SpeciesImageViewer({
                                 activeSpeciesLayer={activeSpeciesLayer}
                                 onClearSpeciesLayer={onClearSpeciesLayer}
                             />
-                            <div
-                                className={styles.viewerNavigation}
-                                role='group'
-                                aria-label='Image navigation'
-                            >
-                            <button
-                                type='button'
-                                className={styles.imageSizeToggle}
-                                aria-label='Original resolution'
-                                aria-pressed={isOriginalImage}
-                                title='Original resolution'
-                                disabled={!canToggleImageSize}
-                                onClick={() => setIsOriginalImage((current) => !current)}
-                            >
-                                <Hd aria-hidden='true' />
-                            </button>
-                            {hasImageNavigation && (
-                                <>
-                                    <button type='button' onClick={showPrevious} disabled={!loopNavigation && imageIndex === 0} aria-label='Previous image'>
-                                        <ChevronLeft aria-hidden='true' />
-                                    </button>
-                                    <span>{loopNavigation ? `${imageIndex + 1} / ${images.length}` : imageIndex + 1}</span>
-                                    <button
-                                        type='button'
-                                        onClick={() => void showNext()}
-                                        disabled={
-                                            (!loopNavigation && imageIndex === images.length - 1 && !hasMoreImages)
-                                            || (loadingMoreImages && imageIndex === images.length - 1 && !loopNavigation)
-                                        }
-                                        aria-label='Next image'
-                                    >
-                                        <ChevronRight aria-hidden='true' />
-                                    </button>
-                                </>
+                            {(!isAudio || hasImageNavigation) && (
+                                <div
+                                    className={styles.viewerNavigation}
+                                    role='group'
+                                    aria-label={isAudio ? 'Audio navigation' : 'Image navigation'}
+                                >
+                                    {!isAudio && (
+                                        <button
+                                            type='button'
+                                            className={styles.imageSizeToggle}
+                                            aria-label='Original resolution'
+                                            aria-pressed={isOriginalImage}
+                                            title='Original resolution'
+                                            disabled={!canToggleImageSize}
+                                            onClick={() => setIsOriginalImage((current) => !current)}
+                                        >
+                                            <Hd aria-hidden='true' />
+                                        </button>
+                                    )}
+                                    {hasImageNavigation && (
+                                        <>
+                                            <button type='button' onClick={showPrevious} disabled={!loopNavigation && imageIndex === 0} aria-label='Previous image'>
+                                                <ChevronLeft aria-hidden='true' />
+                                            </button>
+                                            <span>{loopNavigation ? `${imageIndex + 1} / ${images.length}` : imageIndex + 1}</span>
+                                            <button
+                                                type='button'
+                                                onClick={() => void showNext()}
+                                                disabled={
+                                                    (!loopNavigation && imageIndex === images.length - 1 && !hasMoreImages)
+                                                    || (loadingMoreImages && imageIndex === images.length - 1 && !loopNavigation)
+                                                }
+                                                aria-label='Next image'
+                                            >
+                                                <ChevronRight aria-hidden='true' />
+                                            </button>
+                                        </>
+                                    )}
+                                </div>
                             )}
+                        </div>
+                        {!isAudio && (
+                            <div
+                                className={styles.floatingZoomControls}
+                                role='group'
+                                aria-label='Image zoom controls'
+                                onPointerDown={(event) => event.stopPropagation()}
+                            >
+                                <button type='button' onClick={() => changeZoom(zoomRef.current + 0.5)} aria-label='Zoom in'>
+                                    <ZoomIn aria-hidden='true' />
+                                </button>
+                                <button type='button' onClick={() => changeZoom(zoomRef.current - 0.5)} aria-label='Zoom out'>
+                                    <ZoomOut aria-hidden='true' />
+                                </button>
+                                <button type='button' onClick={() => changeZoom(1)} aria-label='Reset zoom'>
+                                    <RotateCcw aria-hidden='true' />
+                                </button>
                             </div>
-                        </div>
-                        <div
-                            className={styles.floatingZoomControls}
-                            role='group'
-                            aria-label='Image zoom controls'
-                            onPointerDown={(event) => event.stopPropagation()}
-                        >
-                            <button type='button' onClick={() => changeZoom(zoomRef.current + 0.5)} aria-label='Zoom in'>
-                                <ZoomIn aria-hidden='true' />
-                            </button>
-                            <button type='button' onClick={() => changeZoom(zoomRef.current - 0.5)} aria-label='Zoom out'>
-                                <ZoomOut aria-hidden='true' />
-                            </button>
-                            <button type='button' onClick={() => changeZoom(1)} aria-label='Reset zoom'>
-                                <RotateCcw aria-hidden='true' />
-                            </button>
-                        </div>
+                        )}
                     </div>
                 )}
             </section>
         </div>,
         document.body
     );
+}
+
+function SpeciesAudioPlayer({ image }: Readonly<{ image: SpeciesImage }>) {
+    const [isPlaying, setIsPlaying] = useState(false);
+    const [currentTime, setCurrentTime] = useState(0);
+    const [duration, setDuration] = useState(0);
+    const audioRef = useRef<HTMLAudioElement | null>(null);
+    const audioUrl = image.audioUrl ?? image.fullUrl;
+
+    useEffect(() => () => {
+        audioRef.current?.pause();
+    }, []);
+
+    const togglePlayback = () => {
+        const audio = audioRef.current;
+        if (!audio) {
+            return;
+        }
+        if (audio.paused) {
+            void audio.play().catch(() => setIsPlaying(false));
+        } else {
+            audio.pause();
+        }
+    };
+
+    const restartPlayback = () => {
+        const audio = audioRef.current;
+        if (!audio) {
+            return;
+        }
+        audio.currentTime = 0;
+        setCurrentTime(0);
+        void audio.play().catch(() => setIsPlaying(false));
+    };
+
+    return (
+        <div className={styles.audioViewer}>
+            <div
+                className={styles.audioControls}
+                role='group'
+                aria-label='Audio controls'
+                onPointerDown={(event) => event.stopPropagation()}
+            >
+                <button
+                    type='button'
+                    className={styles.audioControlButton}
+                    aria-label={isPlaying ? 'Pause audio' : 'Play audio'}
+                    title={isPlaying ? 'Pause' : 'Play'}
+                    onClick={togglePlayback}
+                >
+                    {isPlaying ? <Pause aria-hidden='true' /> : <Play aria-hidden='true' />}
+                </button>
+                <button
+                    type='button'
+                    className={styles.audioControlButton}
+                    aria-label='Restart audio'
+                    title='Restart'
+                    onClick={restartPlayback}
+                >
+                    <RotateCcw aria-hidden='true' />
+                </button>
+                <input
+                    className={styles.audioProgress}
+                    type='range'
+                    min={0}
+                    max={duration || 0}
+                    step={0.1}
+                    value={Math.min(currentTime, duration || 0)}
+                    aria-label='Audio position'
+                    onChange={(event) => {
+                        const nextTime = Number(event.currentTarget.value);
+                        if (audioRef.current) {
+                            audioRef.current.currentTime = nextTime;
+                        }
+                        setCurrentTime(nextTime);
+                    }}
+                />
+                <span className={styles.audioTime}>
+                    {formatAudioTime(currentTime)} / {formatAudioTime(duration)}
+                </span>
+            </div>
+            <audio
+                ref={audioRef}
+                className={styles.audioElement}
+                src={audioUrl}
+                preload='metadata'
+                onLoadedMetadata={(event) => {
+                    const nextDuration = event.currentTarget.duration;
+                    setDuration(Number.isFinite(nextDuration) ? nextDuration : 0);
+                }}
+                onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+                onPlay={() => setIsPlaying(true)}
+                onPause={() => setIsPlaying(false)}
+                onEnded={() => setIsPlaying(false)}
+            />
+        </div>
+    );
+}
+
+function SpeciesAudioPreview() {
+    return (
+        <div className={styles.audioPreview} aria-label='Adjacent audio recording'>
+            <span className={styles.audioPlaceholder}>
+                <Volume2 aria-hidden='true' />
+            </span>
+        </div>
+    );
+}
+
+function formatAudioTime(value: number): string {
+    if (!Number.isFinite(value) || value < 0) {
+        return '0:00';
+    }
+    const minutes = Math.floor(value / 60);
+    const seconds = Math.floor(value % 60);
+    return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
 function ImageCredits({ image }: Readonly<{ image: SpeciesImage }>) {
