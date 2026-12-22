@@ -62,6 +62,10 @@ function isStandaloneApp(): boolean {
         || window.matchMedia('(display-mode: minimal-ui)').matches;
 }
 
+function isAndroidDevice(): boolean {
+    return /Android/i.test(navigator.userAgent);
+}
+
 async function queryMicrophonePermission(): Promise<PermissionState | 'unknown'> {
     try {
         const permission = await navigator.permissions?.query({ name: 'microphone' as PermissionName });
@@ -249,11 +253,22 @@ export default function AudioPage() {
         setStatus('requesting');
 
         try {
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            // Raw audio only for nature recording: disable all DSP the browser might
+            // apply (noise suppression, auto gain control, echo cancellation) and
+            // prefer a high sample rate so bird calls keep their detail.
+            const stream = await navigator.mediaDevices.getUserMedia({
+                audio: {
+                    channelCount: 1,
+                    echoCancellation: false,
+                    noiseSuppression: false,
+                    autoGainControl: false,
+                    sampleRate: 48000
+                }
+            });
             streamRef.current = stream;
             chunksRef.current = [];
             const mimeType = pickRecorderMimeType();
-            const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+            const recorder = new MediaRecorder(stream, mimeType ? { mimeType, audioBitsPerSecond: 192000 } : undefined);
             recorderRef.current = recorder;
 
             recorder.onstart = () => {
@@ -674,6 +689,12 @@ export default function AudioPage() {
                                         <li>Open site or permissions settings for this page.</li>
                                         <li>Set microphone to <strong>Allow</strong>, then reload and try again.</li>
                                     </ol>
+                                )}
+                                {isAndroidDevice() && (
+                                    <p className={styles.dialogText}>
+                                        Note for Android: if it still does not record, check the device-level permission too —
+                    Android Settings → Apps → Edge (or Chrome) → Permissions → Microphone, and make sure it is set to <strong>Allow</strong>.
+                                    </p>
                                 )}
                                 <div className={styles.dialogActions}>
                                     <button
