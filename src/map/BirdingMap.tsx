@@ -137,9 +137,19 @@ export default function BirdingMap() {
             window.requestAnimationFrame(updateDimensions);
         });
 
+        const updateAfterShow = () => {
+            if (document.visibilityState === 'visible') {
+                updateDimensions();
+                updateAfterLayout();
+            }
+        };
+
         window.addEventListener('resize', updateDimensions);
         window.addEventListener('orientationchange', updateDimensions);
         window.addEventListener('pageshow', updateAfterLayout);
+        // Returning via the device back button can restore the page from the
+        // back/forward cache; re-measure once it becomes visible again.
+        document.addEventListener('visibilitychange', updateAfterShow);
         window.visualViewport?.addEventListener('resize', updateDimensions);
         updateAfterLayout();
 
@@ -147,6 +157,7 @@ export default function BirdingMap() {
             window.removeEventListener('resize', updateDimensions);
             window.removeEventListener('orientationchange', updateDimensions);
             window.removeEventListener('pageshow', updateAfterLayout);
+            document.removeEventListener('visibilitychange', updateAfterShow);
             window.visualViewport?.removeEventListener('resize', updateDimensions);
         };
     }, []);
@@ -866,10 +877,12 @@ function clampDrawerHeight(height: number, viewportHeight: number): number {
 }
 
 function getViewportHeight(): number {
-    const visualViewportHeight = window.visualViewport?.height;
-    return Math.round(visualViewportHeight && visualViewportHeight > 0
-        ? visualViewportHeight
-        : document.documentElement.clientHeight || window.innerHeight);
+    // Prefer the layout viewport: unlike visualViewport it is unaffected by
+    // pinch-zoom or browser-UI transitions, which could otherwise leave a
+    // blank strip under the map when returning from another page.
+    const layoutHeight = Math.round(document.documentElement.clientHeight);
+    const visualViewportHeight = Math.round(window.visualViewport?.height ?? 0);
+    return Math.max(layoutHeight, visualViewportHeight, 1);
 }
 
 function DrawerInteractionLock({ isOpen }: Readonly<{ isOpen: boolean }>) {

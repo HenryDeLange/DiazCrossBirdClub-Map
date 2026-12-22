@@ -1,7 +1,8 @@
-import { ArrowLeft, Download, Mic, MicOff, Pause, Play, RotateCcw, Square } from 'lucide-react';
+import { ArrowLeft, Download, Loader, Mic, MicOff, Pause, Play, RotateCcw, Square } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { getBasePathname } from '../appRouting';
-import { closeDecodeContext, computeSpectrogram, decodeAudioBlob, encodeWavBuffer, pickRecorderMimeType, sliceAndGainBuffer, type Spectrogram } from './audioProcessing';
+import { DenoiseCancelledError, runDenoiseJob, type DenoiseJobRequest, type DenoiseJobResult } from './denoiseWorkerClient';
+import { applyGainInPlace, applyGainToChannels, closeDecodeContext, computeSpectrogram, computeSpectrogramChannels, createPcmBuffer, decodeAudioBlob, encodeWavBuffer, pickRecorderMimeType, sliceChannels, type Spectrogram } from './audioProcessing';
 import styles from './AudioPage.module.css';
 
 type RecorderStatus = 'idle' | 'requesting' | 'recording' | 'processing' | 'ready';
@@ -13,6 +14,16 @@ const minClipSeconds = 0.1;
 const keyboardNudgeSeconds = 0.1;
 const keyboardLargeNudgeSeconds = 1;
 const spectrogramColumns = 960;
+const denoiseAutoRunDelayMs = 300;
+const denoiseOverlayDelayMs = 250;
+const clipPreviewDelayMs = 150;
+
+// Volume is applied to the clip when it is played or exported, so it is
+// deliberately not part of the denoise cache key (it never changes the
+// denoised signal, only its level).
+function denoiseCacheKey(startSeconds: number, endSeconds: number, intensity: number): string {
+    return `${startSeconds.toFixed(3)}:${endSeconds.toFixed(3)}:${intensity.toFixed(2)}`;
+}
 
 // Inferno-like colormap stops for the spectrogram.
 const colormapStops: Array<[number, number, number]> = [
@@ -90,10 +101,19 @@ export default function AudioPage() {
     const [trimStart, setTrimStart] = useState(0);
     const [trimEnd, setTrimEnd] = useState(0);
     const [gainPercent, setGainPercent] = useState(100);
+    const [noisePercent, setNoisePercent] = useState(0);
     const [elapsedSeconds, setElapsedSeconds] = useState(0);
     const [isPlaying, setIsPlaying] = useState(false);
     const [saved, setSaved] = useState(false);
     const [permissionDialog, setPermissionDialog] = useState<PermissionDialog>(null);
+    const [denoisingBusy, setDenoisingBusy] = useState(false);
+    const [denoiseView, setDenoiseView] = useState<{ key: string; spectrogram: Spectrogram } | null>(null);
+    const [clipView, setClipView] = useState<{ key: string; spectrogram: Spectrogram } | null>(null);
+    const denoiseResultRef = useRef<{ key: string; buffer: AudioBuffer; spectrogram: Spectrogram } | null>(null);
+    const denoiseInFlightRef = useRef<{ key: string; promise: Promise<DenoiseJobResult> } | null>(null);
+    const denoiseGenerationRef = useRef(0);
+    const denoiseOverlayTimerRef = useRef(0);
+    const denoisingBusyRef = useRef(false);
     const streamRef = useRef<MediaStream | null>(null);
     const recorderRef = useRef<MediaRecorder | null>(null);
     const chunksRef = useRef<Blob[]>([]);
@@ -103,6 +123,189 @@ export default function AudioPage() {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const playbackProgressRef = useRef<HTMLDivElement | null>(null);
     const clipSeconds = recording ? trimEnd - trimStart : 0;
+
+    useEffect(() => {
+        denoisingBusyRef.current = denoisingBusy;
+    }, [denoisingBusy]);
+
+    const buildDenoiseRequest = useCallback((recordingToProcess?: Recording | null): { key: string; request: DenoiseJobRequest } | null => {
+        const source = recordingToProcess ?? recording;
+
+        if (!source) {
+            return null;
+        }
+
+        const intensity = noisePercent / 100;
+        return {
+            key: denoiseCacheKey(trimStart, trimEnd, intensity),
+            request: {
+                channels: sliceChannels(source.buffer, trimStart, trimEnd),
+                sampleRate: source.buffer.sampleRate,
+                intensity,
+                spectrogramColumns
+            }
+        };
+    }, [noisePercent, recording, trimEnd, trimStart]);
+
+    // Trim + (optional) denoise results are cached per trim/noise setting so
+    // playback, the spectrogram, and the saved file all share one pipeline.
+    const startDenoise = useCallback((key: string, request: DenoiseJobRequest): Promise<{ buffer: AudioBuffer; spectrogram: Spectrogram }> => {
+        const cached = denoiseResultRef.current;
+
+        if (cached && cached.key === key) {
+            return Promise.resolve(cached);
+        }
+
+        const inFlight = denoiseInFlightRef.current;
+
+        if (inFlight && inFlight.key === key) {
+            return inFlight.promise;
+        }
+
+        denoiseGenerationRef.current += 1;
+        const generation = denoiseGenerationRef.current;
+
+        const startOverlay = () => {
+            if (denoiseOverlayTimerRef.current !== 0) {
+                return;
+            }
+
+            // Only flag the UI as busy for jobs that outlast a short grace
+            // period, so quick jobs never flash the overlay.
+            denoiseOverlayTimerRef.current = window.setTimeout(() => {
+                denoiseOverlayTimerRef.current = 0;
+
+                if (denoiseGenerationRef.current === generation) {
+                    setDenoisingBusy(true);
+                }
+            }, denoiseOverlayDelayMs);
+        };
+
+        const promise = runDenoiseJob(request, startOverlay)
+            .then((result) => {
+                if (denoiseGenerationRef.current !== generation) {
+                    throw new DenoiseCancelledError();
+                }
+
+                denoiseResultRef.current = { key, buffer: result.buffer, spectrogram: result.spectrogram };
+                setDenoiseView({ key, spectrogram: result.spectrogram });
+                return result;
+            })
+            .finally(() => {
+                if (denoiseGenerationRef.current === generation) {
+                    if (denoiseOverlayTimerRef.current !== 0) {
+                        window.clearTimeout(denoiseOverlayTimerRef.current);
+                        denoiseOverlayTimerRef.current = 0;
+                    }
+
+                    setDenoisingBusy(false);
+                }
+
+                if (denoiseInFlightRef.current?.key === key) {
+                    denoiseInFlightRef.current = null;
+                }
+            });
+
+        denoiseInFlightRef.current = { key, promise };
+        promise.catch(() => undefined);
+
+        return promise;
+    }, []);
+
+    // Keep the spectrogram in sync with the denoise slider: after the setting
+    // settles for a moment, process the clip so the graphic shows the effect.
+    useEffect(() => {
+        if (status !== 'ready' || !recording || noisePercent <= 0) {
+            return;
+        }
+
+        const timer = window.setTimeout(() => {
+            const built = buildDenoiseRequest();
+
+            if (built) {
+                void startDenoise(built.key, built.request).catch(() => undefined);
+            }
+        }, denoiseAutoRunDelayMs);
+
+        return () => window.clearTimeout(timer);
+    }, [buildDenoiseRequest, noisePercent, recording, startDenoise, status]);
+
+    // Build a spectrogram of the selected clip including the volume boost, so
+    // the graphic shows the same saturation the exported file would have.
+    const buildClipView = useCallback((): { key: string; spectrogram: Spectrogram } | null => {
+        if (!recording) {
+            return null;
+        }
+
+        const intensity = noisePercent / 100;
+        const key = `${denoiseCacheKey(trimStart, trimEnd, intensity)}:${gainPercent}`;
+        const denoisedBuffer = denoiseView?.key === denoiseCacheKey(trimStart, trimEnd, intensity)
+            ? denoiseResultRef.current?.buffer ?? null
+            : null;
+
+        let channel: Float32Array;
+        let sampleRate: number;
+
+        if (denoisedBuffer) {
+            channel = denoisedBuffer.getChannelData(0);
+            sampleRate = denoisedBuffer.sampleRate;
+        } else {
+            channel = sliceChannels(recording.buffer, trimStart, trimEnd)[0];
+            sampleRate = recording.buffer.sampleRate;
+        }
+
+        // sliceChannels and getChannelData on the cached buffer must not be
+        // mutated, so apply the gain to a copy only when it changes the level.
+        if (gainPercent !== 100) {
+            const gained = channel.slice(0);
+            applyGainToChannels([gained], gainPercent / 100);
+            channel = gained;
+        }
+
+        return { key, spectrogram: computeSpectrogramChannels(channel, sampleRate, spectrogramColumns) };
+    }, [denoiseView, gainPercent, noisePercent, recording, trimEnd, trimStart]);
+
+    // Keep the clip graphic in sync with the trim handles and volume slider:
+    // a short debounce avoids recomputing the FFT on every slider drag step.
+    useEffect(() => {
+        if (status !== 'ready' || !recording || denoisingBusy) {
+            return;
+        }
+
+        const desiredKey = `${denoiseCacheKey(trimStart, trimEnd, noisePercent / 100)}:${gainPercent}`;
+
+        if (clipView?.key === desiredKey) {
+            return;
+        }
+
+        const timer = window.setTimeout(() => {
+            const view = buildClipView();
+
+            if (view) {
+                setClipView(view);
+            }
+        }, clipPreviewDelayMs);
+
+        return () => window.clearTimeout(timer);
+    }, [buildClipView, clipView, denoisingBusy, gainPercent, noisePercent, recording, status, trimEnd, trimStart]);
+
+    // Volume is applied at output time so cached denoise results stay reusable
+    // when the level slider moves.
+    const applyOutputGain = useCallback((clip: { buffer: AudioBuffer }, gain: number): AudioBuffer => {
+        if (gain === 1) {
+            return clip.buffer;
+        }
+
+        const channels: Float32Array[] = [];
+
+        for (let index = 0; index < clip.buffer.numberOfChannels; index += 1) {
+            channels.push(clip.buffer.getChannelData(index));
+        }
+
+        const gained = createPcmBuffer(channels, clip.buffer.sampleRate);
+        applyGainInPlace(gained, gain);
+        return gained;
+    }, []);
 
     const stopPreview = useCallback(() => {
         previewAudioRef.current?.pause();
@@ -171,34 +374,52 @@ export default function AudioPage() {
             canvas.width = Math.round(width * devicePixelRatio);
             canvas.height = Math.round(height * devicePixelRatio);
             const context = canvas.getContext('2d');
-            const { columns, rows, max, data } = recording.spectrogram;
-            const source = document.createElement('canvas');
-            source.width = columns;
-            source.height = rows;
-            const sourceContext = source.getContext('2d');
 
-            if (!context || !sourceContext) {
+            if (!context) {
                 return;
             }
 
-            const image = sourceContext.createImageData(columns, rows);
-            const logMax = Math.log1p(max);
+            const paint = (spectrogram: Spectrogram, fromX: number, toX: number) => {
+                const { columns, rows, max, data } = spectrogram;
+                const source = document.createElement('canvas');
+                source.width = columns;
+                source.height = rows;
+                const sourceContext = source.getContext('2d');
 
-            for (let index = 0; index < data.length; index += 1) {
-                const value = logMax > 0 ? Math.log1p(data[index]) / logMax : 0;
-                const [red, green, blue] = spectrogramColor(Math.pow(value, 0.8));
-                const pixel = index * 4;
-                image.data[pixel] = red;
-                image.data[pixel + 1] = green;
-                image.data[pixel + 2] = blue;
-                image.data[pixel + 3] = 255;
-            }
+                if (!sourceContext) {
+                    return;
+                }
 
-            sourceContext.putImageData(image, 0, 0);
-            context.imageSmoothingEnabled = true;
-            context.imageSmoothingQuality = 'high';
+                const image = sourceContext.createImageData(columns, rows);
+                const logMax = Math.log1p(max);
+
+                for (let index = 0; index < data.length; index += 1) {
+                    const value = logMax > 0 ? Math.log1p(data[index]) / logMax : 0;
+                    const [red, green, blue] = spectrogramColor(Math.pow(value, 0.8));
+                    const pixel = index * 4;
+                    image.data[pixel] = red;
+                    image.data[pixel + 1] = green;
+                    image.data[pixel + 2] = blue;
+                    image.data[pixel + 3] = 255;
+                }
+
+                sourceContext.putImageData(image, 0, 0);
+                context.imageSmoothingEnabled = true;
+                context.imageSmoothingQuality = 'high';
+                context.drawImage(source, fromX, 0, Math.max(1, toX - fromX), canvas.height);
+            };
+
             context.clearRect(0, 0, canvas.width, canvas.height);
-            context.drawImage(source, 0, 0, canvas.width, canvas.height);
+            paint(recording.spectrogram, 0, canvas.width);
+
+            // The clip spectrogram (denoised + volume applied) only covers the
+            // selected range, so map it onto that region of the full-width
+            // graphic instead of stretching it across the recording.
+            const currentKey = `${denoiseCacheKey(trimStart, trimEnd, noisePercent / 100)}:${gainPercent}`;
+
+            if (clipView && clipView.key === currentKey) {
+                paint(clipView.spectrogram, (trimStart / recording.duration) * canvas.width, (trimEnd / recording.duration) * canvas.width);
+            }
         };
 
         draw();
@@ -206,7 +427,7 @@ export default function AudioPage() {
         observer.observe(canvas);
 
         return () => observer.disconnect();
-    }, [recording]);
+    }, [clipView, gainPercent, noisePercent, recording, trimEnd, trimStart]);
 
     useEffect(() => {
         if (!isPlaying || !recording) {
@@ -301,6 +522,7 @@ export default function AudioPage() {
                     setTrimStart(0);
                     setTrimEnd(buffer.duration);
                     setGainPercent(100);
+                    setNoisePercent(0);
                     setStatus('ready');
                 } catch {
                     setRecording(null);
@@ -371,8 +593,27 @@ export default function AudioPage() {
             return;
         }
 
-        const clip = sliceAndGainBuffer(recording.buffer, trimStart, trimEnd, gainPercent / 100);
-        const blob = encodeWavBuffer(clip);
+        const built = buildDenoiseRequest();
+
+        if (!built) {
+            return;
+        }
+
+        stopPreview();
+
+        let clip: { buffer: AudioBuffer };
+
+        try {
+            clip = await startDenoise(built.key, built.request);
+        } catch (error) {
+            if (!(error instanceof DenoiseCancelledError)) {
+                setError('The clip could not be processed. Please try again.');
+            }
+
+            return;
+        }
+
+        const blob = encodeWavBuffer(applyOutputGain(clip, gainPercent / 100));
         const url = URL.createObjectURL(blob);
         previewUrlRef.current = url;
         const audio = new Audio(url);
@@ -400,33 +641,60 @@ export default function AudioPage() {
             previewUrlRef.current = null;
             setIsPlaying(false);
         }
-    }, [gainPercent, isPlaying, recording, stopPreview, trimEnd, trimStart]);
+    }, [applyOutputGain, buildDenoiseRequest, gainPercent, isPlaying, recording, startDenoise, stopPreview]);
 
-    const handleSave = useCallback(() => {
+    const handleSave = useCallback(async () => {
         if (!recording) {
             return;
         }
 
-        stopPreview();
-        const clip = sliceAndGainBuffer(recording.buffer, trimStart, trimEnd, gainPercent / 100);
-        const blob = encodeWavBuffer(clip);
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement('a');
-        const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+        const built = buildDenoiseRequest();
 
-        anchor.href = url;
-        anchor.download = `dcbc-audio-${timestamp}.wav`;
-        anchor.click();
-        setSaved(true);
-        window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    }, [gainPercent, recording, stopPreview, trimEnd, trimStart]);
+        if (!built) {
+            return;
+        }
+
+        stopPreview();
+
+        try {
+            const clip = await startDenoise(built.key, built.request);
+            const blob = encodeWavBuffer(applyOutputGain(clip, gainPercent / 100));
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+
+            anchor.href = url;
+            anchor.download = `dcbc-audio-${timestamp}.wav`;
+            anchor.click();
+            setSaved(true);
+            window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+        } catch (error) {
+            if (!(error instanceof DenoiseCancelledError)) {
+                setError('The clip could not be processed. Please try again.');
+            }
+        }
+    }, [applyOutputGain, buildDenoiseRequest, gainPercent, recording, startDenoise, stopPreview]);
 
     const handleRerecord = useCallback(() => {
         stopPreview();
         recorderRef.current = null;
+        denoiseGenerationRef.current += 1;
+        denoiseResultRef.current = null;
+        denoiseInFlightRef.current = null;
+
+        if (denoiseOverlayTimerRef.current !== 0) {
+            window.clearTimeout(denoiseOverlayTimerRef.current);
+            denoiseOverlayTimerRef.current = 0;
+        }
+
+        setDenoisingBusy(false);
+        setDenoiseView(null);
+        setClipView(null);
         setRecording(null);
         setError('');
         setSaved(false);
+        setGainPercent(100);
+        setNoisePercent(0);
         setStatus('idle');
     }, [stopPreview]);
 
@@ -451,6 +719,10 @@ export default function AudioPage() {
     }, [recording, trimStart]);
 
     const applyTrimHandle = useCallback((handle: TrimHandleName, value: number) => {
+        if (denoisingBusyRef.current) {
+            return;
+        }
+
         stopPreview();
 
         if (handle === 'start') {
@@ -524,6 +796,11 @@ export default function AudioPage() {
         setGainPercent(value);
     };
 
+    const handleNoiseChange = (value: number) => {
+        stopPreview();
+        setNoisePercent(value);
+    };
+
     const startPercent = recording ? (trimStart / recording.duration) * 100 : 0;
     const endPercent = recording ? (trimEnd / recording.duration) * 100 : 100;
 
@@ -581,6 +858,12 @@ export default function AudioPage() {
                                 >
                                     <span className={styles.trimBadge}>{formatTimestamp(trimEnd)}</span>
                                 </div>
+                                {denoisingBusy && (
+                                    <div className={styles.denoiseOverlay} role='status' aria-live='polite'>
+                                        <Loader className={styles.denoiseSpinner} aria-hidden='true' />
+                                        <span>Applying noise reduction…</span>
+                                    </div>
+                                )}
                             </div>
 
                             <p className={styles.metaLine}>Clip {formatTimestamp(clipSeconds)} ({formatTimestamp(trimStart)} – {formatTimestamp(trimEnd)})</p>
@@ -597,18 +880,36 @@ export default function AudioPage() {
                                     max={400}
                                     step={10}
                                     value={gainPercent}
+                                    disabled={denoisingBusy}
                                     onChange={(event) => handleGainChange(Number(event.target.value))}
                                 />
                             </div>
 
+                            <div className={styles.sliderField}>
+                                <label className={styles.sliderLabel} htmlFor='audio-noise'>
+                                    <span>Noise reduction</span>
+                                    <span>{noisePercent === 0 ? 'Off' : `${noisePercent}%`}</span>
+                                </label>
+                                <input
+                                    id='audio-noise'
+                                    type='range'
+                                    min={0}
+                                    max={100}
+                                    step={10}
+                                    value={noisePercent}
+                                    disabled={denoisingBusy}
+                                    onChange={(event) => handleNoiseChange(Number(event.target.value))}
+                                />
+                            </div>
+
                             <div className={styles.actions}>
-                                <button type='button' className={styles.actionButton} onClick={handleRerecord} title='Discard this recording and record again' aria-label='Discard this recording and record again'>
+                                <button type='button' className={styles.actionButton} onClick={handleRerecord} disabled={denoisingBusy} title='Discard this recording and record again' aria-label='Discard this recording and record again'>
                                     <RotateCcw />
                                 </button>
-                                <button type='button' className={`${styles.actionButton} ${styles.primaryActionButton}`} onClick={handlePlayToggle} title={isPlaying ? 'Stop preview' : 'Play the edited clip'} aria-label={isPlaying ? 'Stop preview' : 'Play the edited clip'}>
+                                <button type='button' className={`${styles.actionButton} ${styles.primaryActionButton}`} onClick={handlePlayToggle} disabled={denoisingBusy} title={isPlaying ? 'Stop preview' : 'Play the edited clip'} aria-label={isPlaying ? 'Stop preview' : 'Play the edited clip'}>
                                     {isPlaying ? <Pause /> : <Play />}
                                 </button>
-                                <button type='button' className={`${styles.actionButton} ${styles.outlineActionButton}`} onClick={handleSave} title='Save the edited clip as a WAV file' aria-label='Save the edited clip as a WAV file'>
+                                <button type='button' className={`${styles.actionButton} ${styles.outlineActionButton}`} onClick={handleSave} disabled={denoisingBusy} title='Save the edited clip as a WAV file' aria-label='Save the edited clip as a WAV file'>
                                     <Download />
                                 </button>
                             </div>
