@@ -1,0 +1,294 @@
+.page {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    background: var(--page-bg);
+    color: var(--page-text);
+}
+
+.topbar {
+    display: flex;
+    align-items: center;
+    min-height: 2.55rem;
+    padding: 0.15rem 0.55rem;
+    border-bottom: 1px solid var(--control-border);
+    background: var(--panel-bg);
+}
+
+.toolbarRow { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; width: 100%; }
+.brand, .brandTitle { display: flex; align-items: center; min-width: 0; }
+.brand { gap: 0.45rem; }
+.brandTitle strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem; }
+
+.ghostIconButton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.2rem;
+    min-height: 2.15rem;
+    padding: 0;
+    border: 0;
+    border-radius: 0.35rem;
+    background: transparent;
+    color: var(--control-text);
+    cursor: pointer;
+    text-decoration: none;
+}
+.ghostIconButton svg { width: 1rem; height: 1rem; flex-shrink: 0; }
+.ghostIconButton:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (hover: hover) {
+    .ghostIconButton:hover { background: var(--button-hover); color: var(--action-color); }
+}
+
+.content {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    padding: 1rem;
+    overflow-y: auto;
+}
+
+.card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 56rem;
+}
+
+.metaLine {
+    margin: 0;
+    color: var(--drawer-muted);
+    font-size: 0.8rem;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.spectrogram {
+    position: relative;
+    height: clamp(9rem, 40vh, 18rem);
+    border: 1px solid var(--control-border);
+    border-radius: 0.5rem;
+    background: rgb(8, 6, 20);
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.spectrogramCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.trimMask {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: rgba(6, 4, 12, 0.66);
+    pointer-events: none;
+}
+
+.playbackProgress {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.playbackProgress::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    transform: translateX(-1px);
+    background: #ffffff;
+    box-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
+}
+
+.playbackProgressVisible { opacity: 1; }
+
+.trimHandle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    cursor: ew-resize;
+    touch-action: none;
+}
+
+.trimHandle::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    transform: translateX(-50%);
+    border-radius: 1px;
+    background: var(--action-color);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+
+.trimHandleStart::before { transform: translateX(-2px); }
+.trimHandleEnd::before { transform: translateX(-1px); }
+
+/* Invisible wide hit area so the handles are easy to grab on touch screens. */
+.trimHandle::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -1.1rem;
+    width: 2.2rem;
+}
+
+.trimHandle:focus-visible { outline: none; }
+.trimHandle:focus-visible::before {
+    box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+.trimBadge {
+    position: absolute;
+    top: 0.4rem;
+    padding: 0.1rem 0.35rem;
+    border-radius: 0.25rem;
+    background: rgba(6, 4, 12, 0.72);
+    color: #fff;
+    font-size: 0.62rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.trimHandleStart .trimBadge { left: 0.3rem; }
+.trimHandleEnd .trimBadge { right: 0.3rem; }
+
+.sliderField {
+    display: grid;
+    gap: 0.25rem;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 30rem;
+    margin: 0 auto;
+}
+
+.sliderField input[type='range'] {
+    width: 100%;
+    accent-color: var(--action-color);
+}
+
+.sliderLabel {
+    display: flex;
+    justify-content: space-between;
+    color: var(--drawer-muted);
+    font-size: 0.7rem;
+}
+
+.actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.9rem;
+}
+
+.actionButton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3.25rem;
+    height: 3.25rem;
+    padding: 0;
+    border: 1px solid var(--control-border);
+    border-radius: 50%;
+    background: var(--control-bg);
+    color: var(--control-text);
+    cursor: pointer;
+}
+.actionButton svg { width: 1.35rem; height: 1.35rem; }
+.actionButton:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (hover: hover) {
+    .actionButton:hover { border-color: var(--action-color); color: var(--action-color); }
+}
+
+.primaryActionButton {
+    width: 3.75rem;
+    height: 3.75rem;
+    border-color: var(--action-color);
+    background: var(--action-color);
+    color: #fff;
+}
+.primaryActionButton svg { width: 1.5rem; height: 1.5rem; }
+@media (hover: hover) {
+    .primaryActionButton:hover { border-color: #118394; background: #118394; color: #fff; }
+}
+
+.roundButton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 5rem;
+    height: 5rem;
+    margin: 1.5rem auto 0;
+    padding: 0;
+    border: 2px solid var(--action-color);
+    border-radius: 50%;
+    background: var(--control-bg);
+    color: var(--action-color);
+    cursor: pointer;
+}
+.roundButton svg { width: 2rem; height: 2rem; }
+.roundButton:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+.roundButton:disabled { opacity: 0.5; cursor: not-allowed; }
+@media (hover: hover) {
+    .roundButton:hover { background: color-mix(in srgb, var(--action-color) 12%, var(--control-bg)); }
+}
+
+.roundButtonRecording {
+    border-color: #b7791f;
+    color: #b7791f;
+    animation: recordPulse 1.4s ease-in-out infinite;
+}
+@media (hover: hover) {
+    .roundButtonRecording:hover { background: color-mix(in srgb, #b7791f 12%, var(--control-bg)); }
+}
+
+@keyframes recordPulse {
+    0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, #b7791f 45%, transparent); }
+    50% { box-shadow: 0 0 0 0.7rem transparent; }
+}
+
+.error {
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    padding: 0.5rem 0.7rem;
+    border: 1px solid #b7791f;
+    border-radius: 0.35rem;
+    background: color-mix(in srgb, #b7791f 10%, var(--control-bg));
+    color: #b7791f;
+    font-size: 0.78rem;
+}
+
+.savedMessage {
+    margin: 0;
+    color: var(--action-color);
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-align: center;
+}
+
+@media (max-width: 480px) {
+    .content { padding: 0.75rem; }
+    .card { gap: 0.6rem; }
+    .spectrogram { height: 10rem; }
+}

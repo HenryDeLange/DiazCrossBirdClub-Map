@@ -1,0 +1,579 @@
+import { ArrowLeft, Download, Mic, Pause, Play, RotateCcw, Square } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { getBasePathname } from '../appRouting';
+import { closeDecodeContext, computeSpectrogram, decodeAudioBlob, encodeWavBuffer, pickRecorderMimeType, sliceAndGainBuffer, type Spectrogram } from './audioProcessing';
+import styles from './AudioPage.module.css';
+
+type RecorderStatus = 'idle' | 'requesting' | 'recording' | 'processing' | 'ready';
+type TrimHandleName = 'start' | 'end';
+type Recording = { buffer: AudioBuffer; spectrogram: Spectrogram; duration: number };
+
+const minClipSeconds = 0.1;
+const keyboardNudgeSeconds = 0.1;
+const keyboardLargeNudgeSeconds = 1;
+const spectrogramColumns = 960;
+
+// Inferno-like colormap stops for the spectrogram.
+const colormapStops: Array<[number, number, number]> = [
+    [8, 6, 20],
+    [87, 16, 110],
+    [188, 55, 84],
+    [249, 142, 9],
+    [252, 255, 164]
+];
+
+function spectrogramColor(value: number): [number, number, number] {
+    const clamped = Math.min(1, Math.max(0, value));
+    const scaled = clamped * (colormapStops.length - 1);
+    const stopIndex = Math.min(colormapStops.length - 2, Math.floor(scaled));
+    const blend = scaled - stopIndex;
+    const from = colormapStops[stopIndex];
+    const to = colormapStops[stopIndex + 1];
+
+    return [
+        Math.round(from[0] + (to[0] - from[0]) * blend),
+        Math.round(from[1] + (to[1] - from[1]) * blend),
+        Math.round(from[2] + (to[2] - from[2]) * blend)
+    ];
+}
+
+function describeMicError(error: unknown): string {
+    const name = error instanceof DOMException ? error.name : '';
+
+    if (name === 'NotAllowedError' || name === 'SecurityError') {
+        return 'Microphone access was blocked. Allow microphone use for this site in your browser settings, then try again.';
+    }
+
+    if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+        return 'No microphone was found. Connect a microphone and try again.';
+    }
+
+    if (name === 'NotReadableError' || name === 'AbortError') {
+        return 'Your microphone is busy in another app. Close it there and try again.';
+    }
+
+    return 'Recording could not be started. Check your microphone and try again.';
+}
+
+function formatTimestamp(seconds: number): string {
+    const tenths = Math.round(seconds * 10);
+    const wholeSeconds = Math.floor(tenths / 10);
+    const minutes = Math.floor(wholeSeconds / 60);
+
+    return `${minutes}:${String(wholeSeconds % 60).padStart(2, '0')}.${tenths % 10}`;
+}
+
+export default function AudioPage() {
+    const [status, setStatus] = useState<RecorderStatus>('idle');
+    const [error, setError] = useState('');
+    const [recording, setRecording] = useState<Recording | null>(null);
+    const [trimStart, setTrimStart] = useState(0);
+    const [trimEnd, setTrimEnd] = useState(0);
+    const [gainPercent, setGainPercent] = useState(100);
+    const [elapsedSeconds, setElapsedSeconds] = useState(0);
+    const [isPlaying, setIsPlaying] = useState(false);
+    const [saved, setSaved] = useState(false);
+    const streamRef = useRef<MediaStream | null>(null);
+    const recorderRef = useRef<MediaRecorder | null>(null);
+    const chunksRef = useRef<Blob[]>([]);
+    const recordStartRef = useRef(0);
+    const previewUrlRef = useRef<string | null>(null);
+    const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+    const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const playbackProgressRef = useRef<HTMLDivElement | null>(null);
+    const clipSeconds = recording ? trimEnd - trimStart : 0;
+
+    const stopPreview = useCallback(() => {
+        previewAudioRef.current?.pause();
+        previewAudioRef.current = null;
+
+        if (previewUrlRef.current) {
+            URL.revokeObjectURL(previewUrlRef.current);
+            previewUrlRef.current = null;
+        }
+
+        setIsPlaying(false);
+    }, []);
+
+    useEffect(() => {
+        return () => {
+            streamRef.current?.getTracks().forEach((track) => track.stop());
+
+            if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+                recorderRef.current.stop();
+            }
+
+            previewAudioRef.current?.pause();
+            previewAudioRef.current = null;
+
+            if (previewUrlRef.current) {
+                URL.revokeObjectURL(previewUrlRef.current);
+                previewUrlRef.current = null;
+            }
+
+            closeDecodeContext();
+        };
+    }, []);
+
+    useEffect(() => {
+        if (status !== 'recording') {
+            return;
+        }
+
+        const interval = window.setInterval(() => {
+            setElapsedSeconds((Date.now() - recordStartRef.current) / 1000);
+        }, 200);
+
+        return () => window.clearInterval(interval);
+    }, [status]);
+
+    useEffect(() => {
+        if (!recording) {
+            return;
+        }
+
+        const canvas = canvasRef.current;
+
+        if (!canvas) {
+            return;
+        }
+
+        const draw = () => {
+            const width = canvas.clientWidth;
+            const height = canvas.clientHeight;
+
+            if (width === 0 || height === 0) {
+                return;
+            }
+
+            const devicePixelRatio = window.devicePixelRatio || 1;
+            canvas.width = Math.round(width * devicePixelRatio);
+            canvas.height = Math.round(height * devicePixelRatio);
+            const context = canvas.getContext('2d');
+            const { columns, rows, max, data } = recording.spectrogram;
+            const source = document.createElement('canvas');
+            source.width = columns;
+            source.height = rows;
+            const sourceContext = source.getContext('2d');
+
+            if (!context || !sourceContext) {
+                return;
+            }
+
+            const image = sourceContext.createImageData(columns, rows);
+            const logMax = Math.log1p(max);
+
+            for (let index = 0; index < data.length; index += 1) {
+                const value = logMax > 0 ? Math.log1p(data[index]) / logMax : 0;
+                const [red, green, blue] = spectrogramColor(Math.pow(value, 0.8));
+                const pixel = index * 4;
+                image.data[pixel] = red;
+                image.data[pixel + 1] = green;
+                image.data[pixel + 2] = blue;
+                image.data[pixel + 3] = 255;
+            }
+
+            sourceContext.putImageData(image, 0, 0);
+            context.imageSmoothingEnabled = true;
+            context.imageSmoothingQuality = 'high';
+            context.clearRect(0, 0, canvas.width, canvas.height);
+            context.drawImage(source, 0, 0, canvas.width, canvas.height);
+        };
+
+        draw();
+        const observer = new ResizeObserver(draw);
+        observer.observe(canvas);
+
+        return () => observer.disconnect();
+    }, [recording]);
+
+    useEffect(() => {
+        if (!isPlaying || !recording) {
+            return;
+        }
+
+        // Audio position is relative to the trimmed clip, so offset it onto the full spectrogram.
+        let frame = 0;
+
+        const update = () => {
+            const audio = previewAudioRef.current;
+            const progress = playbackProgressRef.current;
+
+            if (audio && progress && recording.duration > 0) {
+                const seconds = trimStart + audio.currentTime;
+                progress.style.left = `${Math.min(100, (seconds / recording.duration) * 100)}%`;
+            }
+
+            frame = window.requestAnimationFrame(update);
+        };
+
+        frame = window.requestAnimationFrame(update);
+
+        return () => window.cancelAnimationFrame(frame);
+    }, [isPlaying, recording, trimStart]);
+
+    const startRecording = useCallback(async () => {
+        setError('');
+        setSaved(false);
+        stopPreview();
+
+        if (!window.isSecureContext) {
+            setStatus('idle');
+            setError('Audio recording requires a secure connection. Open this site over https, or from localhost, then try again.');
+            return;
+        }
+
+        if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+            setStatus('idle');
+            setError('Audio recording is not supported in this browser.');
+            return;
+        }
+
+        setStatus('requesting');
+
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            streamRef.current = stream;
+            chunksRef.current = [];
+            const mimeType = pickRecorderMimeType();
+            const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+            recorderRef.current = recorder;
+
+            recorder.onstart = () => {
+                recordStartRef.current = Date.now();
+                setElapsedSeconds(0);
+                setStatus('recording');
+            };
+
+            recorder.onerror = () => {
+                stream.getTracks().forEach((track) => track.stop());
+                streamRef.current = null;
+                setStatus('idle');
+                setError('Recording failed unexpectedly. Please try again.');
+            };
+
+            recorder.onstop = async () => {
+                stream.getTracks().forEach((track) => track.stop());
+                streamRef.current = null;
+                const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+                chunksRef.current = [];
+                setStatus('processing');
+
+                try {
+                    const buffer = await decodeAudioBlob(blob);
+                    setRecording({
+                        buffer,
+                        spectrogram: computeSpectrogram(buffer, spectrogramColumns),
+                        duration: buffer.duration
+                    });
+                    setTrimStart(0);
+                    setTrimEnd(buffer.duration);
+                    setGainPercent(100);
+                    setStatus('ready');
+                } catch {
+                    setRecording(null);
+                    setStatus('idle');
+                    setError('The recording could not be processed. Please try recording again.');
+                }
+            };
+
+            recorder.ondataavailable = (event) => {
+                if (event.data.size > 0) {
+                    chunksRef.current.push(event.data);
+                }
+            };
+
+            recorder.start(250);
+        } catch (recordingError) {
+            streamRef.current = null;
+            setStatus('idle');
+            setError(describeMicError(recordingError));
+        }
+    }, [stopPreview]);
+
+    const stopRecording = useCallback(() => {
+        if (recorderRef.current && recorderRef.current.state === 'recording') {
+            recorderRef.current.stop();
+        }
+    }, []);
+
+    const handlePlayToggle = useCallback(async () => {
+        if (isPlaying) {
+            stopPreview();
+            return;
+        }
+
+        if (!recording) {
+            return;
+        }
+
+        const clip = sliceAndGainBuffer(recording.buffer, trimStart, trimEnd, gainPercent / 100);
+        const blob = encodeWavBuffer(clip);
+        const url = URL.createObjectURL(blob);
+        previewUrlRef.current = url;
+        const audio = new Audio(url);
+        previewAudioRef.current = audio;
+
+        audio.onended = () => {
+            if (previewAudioRef.current === audio) {
+                previewAudioRef.current = null;
+            }
+
+            if (previewUrlRef.current === url) {
+                URL.revokeObjectURL(url);
+                previewUrlRef.current = null;
+            }
+
+            setIsPlaying(false);
+        };
+
+        try {
+            await audio.play();
+            setIsPlaying(true);
+        } catch {
+            previewAudioRef.current = null;
+            URL.revokeObjectURL(url);
+            previewUrlRef.current = null;
+            setIsPlaying(false);
+        }
+    }, [gainPercent, isPlaying, recording, stopPreview, trimEnd, trimStart]);
+
+    const handleSave = useCallback(() => {
+        if (!recording) {
+            return;
+        }
+
+        stopPreview();
+        const clip = sliceAndGainBuffer(recording.buffer, trimStart, trimEnd, gainPercent / 100);
+        const blob = encodeWavBuffer(clip);
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+
+        anchor.href = url;
+        anchor.download = `dcbc-audio-${timestamp}.wav`;
+        anchor.click();
+        setSaved(true);
+        window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    }, [gainPercent, recording, stopPreview, trimEnd, trimStart]);
+
+    const handleRerecord = useCallback(() => {
+        stopPreview();
+        recorderRef.current = null;
+        setRecording(null);
+        setError('');
+        setSaved(false);
+        setStatus('idle');
+    }, [stopPreview]);
+
+    const handleTrimStartChange = useCallback((value: number) => {
+        setTrimStart((current) => {
+            if (!recording) {
+                return current;
+            }
+
+            return Math.max(0, Math.min(value, recording.duration - minClipSeconds));
+        });
+    }, [recording]);
+
+    const handleTrimEndChange = useCallback((value: number) => {
+        setTrimEnd((current) => {
+            if (!recording) {
+                return current;
+            }
+
+            return Math.min(recording.duration, Math.max(value, trimStart + minClipSeconds));
+        });
+    }, [recording, trimStart]);
+
+    const applyTrimHandle = useCallback((handle: TrimHandleName, value: number) => {
+        stopPreview();
+
+        if (handle === 'start') {
+            handleTrimStartChange(value);
+        } else {
+            handleTrimEndChange(value);
+        }
+    }, [handleTrimEndChange, handleTrimStartChange, stopPreview]);
+
+    const handleTrimPointer = useCallback((handle: TrimHandleName, event: ReactPointerEvent<HTMLDivElement>) => {
+        const handleElement = event.currentTarget;
+        const graphic = handleElement.parentElement;
+
+        if (!graphic || !recording) {
+            return;
+        }
+
+        event.preventDefault();
+        handleElement.setPointerCapture(event.pointerId);
+        const rect = graphic.getBoundingClientRect();
+
+        const move = (pointerEvent: PointerEvent) => {
+            applyTrimHandle(handle, ((pointerEvent.clientX - rect.left) / rect.width) * recording.duration);
+        };
+
+        const finish = () => {
+            handleElement.removeEventListener('pointermove', move);
+            handleElement.removeEventListener('pointerup', finish);
+            handleElement.removeEventListener('pointercancel', finish);
+        };
+
+        handleElement.addEventListener('pointermove', move);
+        handleElement.addEventListener('pointerup', finish);
+        handleElement.addEventListener('pointercancel', finish);
+    }, [applyTrimHandle, recording]);
+
+    const handleTrimKeyDown = useCallback((handle: TrimHandleName, event: ReactKeyboardEvent<HTMLDivElement>) => {
+        const current = handle === 'start' ? trimStart : trimEnd;
+        const delta = event.shiftKey ? keyboardLargeNudgeSeconds : keyboardNudgeSeconds;
+        let nextValue: number;
+
+        switch (event.key) {
+            case 'ArrowLeft':
+            case 'ArrowDown':
+                nextValue = current - delta;
+                break;
+            case 'ArrowRight':
+            case 'ArrowUp':
+                nextValue = current + delta;
+                break;
+            case 'Home':
+                nextValue = 0;
+                break;
+            case 'PageUp':
+            case 'PageDown':
+                nextValue = current + (event.key === 'PageUp' ? delta * 5 : -delta * 5);
+                break;
+            case 'End':
+                nextValue = recording ? recording.duration : 0;
+                break;
+            default:
+                return;
+        }
+
+        event.preventDefault();
+        applyTrimHandle(handle, nextValue);
+    }, [applyTrimHandle, recording, trimEnd, trimStart]);
+
+    const handleGainChange = (value: number) => {
+        stopPreview();
+        setGainPercent(value);
+    };
+
+    const startPercent = recording ? (trimStart / recording.duration) * 100 : 0;
+    const endPercent = recording ? (trimEnd / recording.duration) * 100 : 100;
+
+    return (
+        <main className={styles.page}>
+            <header className={styles.topbar}>
+                <div className={styles.toolbarRow}>
+                    <div className={styles.brand}>
+                        <a href={getBasePathname()} className={styles.ghostIconButton} title='Back to the birding map' aria-label='Back to the birding map'><ArrowLeft /></a>
+                        <div className={styles.brandTitle}><strong>Audio</strong></div>
+                    </div>
+                </div>
+            </header>
+
+            <section className={styles.content}>
+                <div className={styles.card} aria-live='polite'>
+                    {error && <p className={styles.error} role='alert'>{error}</p>}
+
+                    {status === 'ready' && recording ? (
+                        <>
+                            <p className={styles.metaLine}>Recording {formatTimestamp(recording.duration)}</p>
+
+                            <div className={styles.spectrogram}>
+                                <canvas ref={canvasRef} className={styles.spectrogramCanvas} aria-label={`Spectrogram of a ${formatTimestamp(recording.duration)} recording with a ${formatTimestamp(clipSeconds)} clip selected from ${formatTimestamp(trimStart)} to ${formatTimestamp(trimEnd)}`} />
+                                <div className={styles.trimMask} style={{ left: 0, width: `${startPercent}%` }} aria-hidden='true' />
+                                <div className={styles.trimMask} style={{ left: `${endPercent}%`, width: `${Math.max(0, 100 - endPercent)}%` }} aria-hidden='true' />
+                                <div ref={playbackProgressRef} className={`${styles.playbackProgress} ${isPlaying ? styles.playbackProgressVisible : ''}`} aria-hidden='true' />
+                                <div
+                                    className={`${styles.trimHandle} ${styles.trimHandleStart}`}
+                                    style={{ left: `${startPercent}%` }}
+                                    role='slider'
+                                    tabIndex={0}
+                                    aria-label='Trim start'
+                                    aria-valuemin={0}
+                                    aria-valuemax={recording.duration}
+                                    aria-valuenow={trimStart}
+                                    aria-valuetext={formatTimestamp(trimStart)}
+                                    onPointerDown={(event) => handleTrimPointer('start', event)}
+                                    onKeyDown={(event) => handleTrimKeyDown('start', event)}
+                                >
+                                    <span className={styles.trimBadge}>{formatTimestamp(trimStart)}</span>
+                                </div>
+                                <div
+                                    className={`${styles.trimHandle} ${styles.trimHandleEnd}`}
+                                    style={{ left: `${endPercent}%` }}
+                                    role='slider'
+                                    tabIndex={0}
+                                    aria-label='Trim end'
+                                    aria-valuemin={0}
+                                    aria-valuemax={recording.duration}
+                                    aria-valuenow={trimEnd}
+                                    aria-valuetext={formatTimestamp(trimEnd)}
+                                    onPointerDown={(event) => handleTrimPointer('end', event)}
+                                    onKeyDown={(event) => handleTrimKeyDown('end', event)}
+                                >
+                                    <span className={styles.trimBadge}>{formatTimestamp(trimEnd)}</span>
+                                </div>
+                            </div>
+
+                            <p className={styles.metaLine}>Clip {formatTimestamp(clipSeconds)} ({formatTimestamp(trimStart)} – {formatTimestamp(trimEnd)})</p>
+
+                            <div className={styles.sliderField}>
+                                <label className={styles.sliderLabel} htmlFor='audio-volume'>
+                                    <span>Volume</span>
+                                    <span>{gainPercent}%</span>
+                                </label>
+                                <input
+                                    id='audio-volume'
+                                    type='range'
+                                    min={0}
+                                    max={200}
+                                    step={5}
+                                    value={gainPercent}
+                                    onChange={(event) => handleGainChange(Number(event.target.value))}
+                                />
+                            </div>
+
+                            <div className={styles.actions}>
+                                <button type='button' className={styles.actionButton} onClick={handlePlayToggle} title={isPlaying ? 'Stop preview' : 'Preview the edited clip'} aria-label={isPlaying ? 'Stop preview' : 'Preview the edited clip'}>
+                                    {isPlaying ? <Pause /> : <Play />}
+                                </button>
+                                <button type='button' className={`${styles.actionButton} ${styles.primaryActionButton}`} onClick={handleSave} title='Save the edited clip as a WAV file' aria-label='Save the edited clip as a WAV file'>
+                                    <Download />
+                                </button>
+                                <button type='button' className={styles.actionButton} onClick={handleRerecord} title='Discard this recording and record again' aria-label='Discard this recording and record again'>
+                                    <RotateCcw />
+                                </button>
+                            </div>
+
+                            {saved && <p className={styles.savedMessage}>Clip download started. Check your device downloads.</p>}
+                        </>
+                    ) : (
+                        <>
+                            <button
+                                type='button'
+                                className={`${styles.roundButton} ${status === 'recording' ? styles.roundButtonRecording : ''}`}
+                                onClick={status === 'recording' ? stopRecording : startRecording}
+                                disabled={status === 'requesting' || status === 'processing'}
+                                title={status === 'recording' ? 'Stop recording' : 'Start recording'}
+                                aria-label={status === 'recording' ? 'Stop recording' : 'Start recording'}
+                            >
+                                {status === 'recording' ? <Square /> : <Mic />}
+                            </button>
+
+                            <p className={styles.metaLine}>
+                                {status === 'recording' && `Recording… ${formatTimestamp(elapsedSeconds)}`}
+                                {status === 'requesting' && 'Requesting microphone access…'}
+                                {status === 'processing' && 'Processing recording…'}
+                                {status === 'idle' && 'Tap to record audio from your microphone.'}
+                            </p>
+                        </>
+                    )}
+                </div>
+            </section>
+        </main>
+    );
+}

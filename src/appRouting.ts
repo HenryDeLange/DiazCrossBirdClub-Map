@@ -1,6 +1,7 @@
 export const ASTRA_PATH = 'astra';
 export const TIDES_PATH = 'tides';
 export const EDIT_PATH = 'edit';
+export const AUDIO_PATH = 'audio';
 
 export function isAstraPath(pathname: string): boolean {
     return getAppPathSlug(pathname) === ASTRA_PATH;
@@ -12,6 +13,10 @@ export function isTidesPath(pathname: string): boolean {
 
 export function isEditPath(pathname: string): boolean {
     return getAppPathSlug(pathname) === EDIT_PATH;
+}
+
+export function isAudioPath(pathname: string): boolean {
+    return getAppPathSlug(pathname) === AUDIO_PATH;
 }
 
 function getAppPathSlug(pathname: string): string {
@@ -45,6 +50,10 @@ export function getTidesPathname(): string {
 
 export function getEditPathname(): string {
     return joinPath(getBasePathname(), EDIT_PATH);
+}
+
+export function getAudioPathname(): string {
+    return joinPath(getBasePathname(), AUDIO_PATH);
 }
 
 export function joinPath(basePath: string, segment: string): string {

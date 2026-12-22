@@ -4,7 +4,7 @@ DiazCrossBirdClub-Map is a Vite + React 19 + TypeScript PWA for exploring Diaz C
 
 ## Routing and State
 
-- `src/App.tsx` lazy-loads only the selected map, standalone `/astra`, standalone `/tides`, or `/edit` route. `src/appRouting.ts` is base-path aware; `src/map/locationUtils.ts` handles location slugs and reserves `astra` and `tides`.
+- `src/App.tsx` lazy-loads only the selected map, standalone `/astra`, standalone `/tides`, `/edit`, or `/audio` route. `src/appRouting.ts` is base-path aware; `src/map/locationUtils.ts` handles location slugs and reserves `astra` and `tides`.
 - `src/map/BirdingMap.tsx` owns the Leaflet map, responsive drawer state/height, nested drawer back navigation, Escape/popstate handling, location deep links, astronomy context, map center/zoom persistence, layer state, and the active GBIF species occurrence layer. Drawer-only Escape/popstate listeners are attached only while a drawer is open. Leaflet vector paths use the Canvas renderer.
 - `src/map/components/MapDrawer.tsx` is the shared animated, resizable drawer with close/back controls, optional header actions, and coordinated top-bar, title, and body spacing. Downward drags dismiss the drawer when scrollable content is at the top; the resize handle and draggable controls remain separate (`data-drawer-swipe-ignore` opts a control out). Closed drawer content is omitted from the DOM outside its close animation; embedded Astra/Tides pages are lazy-loaded when opened. Embedded pages own their internal scrolling.
 - `src/map/controls/` contains the Locations, iNaturalist species, Astra, Tides, locate, and logo controls. Location controls preserve the selected tab and can open nested Astra or iNaturalist views.
@@ -17,6 +17,7 @@ DiazCrossBirdClub-Map is a Vite + React 19 + TypeScript PWA for exploring Diaz C
 - `src/calculations/components/`: shared `DateLocationInputs`, its date/coordinate subcomponents, and coordinate/date utilities used by both calculation pages. Astra uses five-decimal coordinates; Tides rounds coordinates to one decimal for station lookup.
 - `src/calculations/astra/`: `AstraPage.tsx`, focused page components, `sunTimes.ts`, and `AstraPage.module.css`. The page works standalone or embedded and renders the SVG solar, birding, moonlight, current-time, and outer event-time rings. Event indicators are grouped upright icon/time units placed by minute-of-day angle.
 - `src/calculations/tides/`: `TidesPage.tsx`, `TidesHeader.tsx`, `TidesDashboard.tsx`, `TidesResults.tsx`, the tide visual components, `useTidesPage.ts`, `tidesTypes.ts`, `tidesUtils.ts`, `tideData.ts`, and `TidesPage.module.css`. The hook owns station loading and derived predictions; the components render a weighted chart plus station panels. It fetches up to two nearby harmonic stations and calculates high/low tides in-browser.
+- `src/audio/`: standalone `/audio` page that records microphone audio in the browser with `MediaRecorder`, decodes and trims/volume-adjusts the clip with `AudioContext`, and exports the result as WAV via `audioProcessing.ts`. No third-party audio libraries.
 - `src/edit/`: standalone `/edit` GeoJSON editor. `geojsonValidation.ts` requires every Point to use category `spot` or `title`; single-feature collections may use either category, while collections with multiple features require exactly one title Point as the first feature. All geometries may use `linkMap`, `linkDocument`, and `linkWeb`. Canonical property definitions are in `src/map/geojson/types.ts`.
 - `src/assets/astra/` contains custom moonrise/moonset SVG icons. `src/LoadingOrError.tsx`, `src/main.module.css`, and `src/map/map.css` provide shared fallback and application styling.
 
@@ -34,7 +35,7 @@ DiazCrossBirdClub-Map is a Vite + React 19 + TypeScript PWA for exploring Diaz C
 ## Agent Guidance
 
 - Follow existing React Leaflet, Leaflet, Lucide, SunCalc, tide predictor, and local helper patterns. Keep changes focused and preserve drawer flex/overflow constraints.
-- Use `getBasePathname()`, `getAstraPathname()`, `getTidesPathname()`, and location helpers instead of hard-coded application paths.
+- Use `getBasePathname()`, `getAstraPathname()`, `getTidesPathname()`, `getEditPathname()`, `getAudioPathname()`, and location helpers instead of hard-coded application paths.
 - Do not hand-edit generated output (`dist/`, `dev-dist/`) or static GeoJSON unless the task requires it.
 - `/edit` lists GeoJSON paths bundled with the app, fetches the selected public file from the repository's `main` branch, and validates locally. It copies the collection and opens the GitHub file editor; GitHub handles sign-in, branch selection, commits, and deletions. Do not put file contents or credentials in URLs or browser storage.
 - Follow `.docs/ai/TASK_GUIDELINES.md` for focused validation and scope rules.

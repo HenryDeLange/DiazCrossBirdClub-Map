@@ -1,4 +1,4 @@
-import { getEditPathname } from '../../appRouting';
+import { getAudioPathname, getEditPathname } from '../../appRouting';
 import { useTheme } from '../../theme/useTheme';
 import styles from './MapLegendFooter.module.css';
 
@@ -23,6 +23,8 @@ export function MapLegendFooter({ onOpenCache }: Readonly<MapLegendFooterProps>)
                 </div>
             </div>
             <div className={styles.footerActions} role='group' aria-label='Map actions'>
+                <a href={getAudioPathname()} className={styles.action} title='Record audio' aria-label='Record audio'>Audio</a>
+                <span aria-hidden='true'>|</span>
                 <a href={getEditPathname()} className={styles.action} title='Edit GeoJSON locations' aria-label='Edit GeoJSON locations'>Edit</a>
                 <span aria-hidden='true'>|</span>
                 <button type='button' className={styles.action} onClick={onOpenCache} title='Clear cached app data' aria-label='Clear cached app data'>Cache</button>
