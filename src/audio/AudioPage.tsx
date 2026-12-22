@@ -594,22 +594,22 @@ export default function AudioPage() {
                                     id='audio-volume'
                                     type='range'
                                     min={0}
-                                    max={200}
-                                    step={5}
+                                    max={400}
+                                    step={10}
                                     value={gainPercent}
                                     onChange={(event) => handleGainChange(Number(event.target.value))}
                                 />
                             </div>
 
                             <div className={styles.actions}>
-                                <button type='button' className={styles.actionButton} onClick={handlePlayToggle} title={isPlaying ? 'Stop preview' : 'Preview the edited clip'} aria-label={isPlaying ? 'Stop preview' : 'Preview the edited clip'}>
-                                    {isPlaying ? <Pause /> : <Play />}
-                                </button>
-                                <button type='button' className={`${styles.actionButton} ${styles.primaryActionButton}`} onClick={handleSave} title='Save the edited clip as a WAV file' aria-label='Save the edited clip as a WAV file'>
-                                    <Download />
-                                </button>
                                 <button type='button' className={styles.actionButton} onClick={handleRerecord} title='Discard this recording and record again' aria-label='Discard this recording and record again'>
                                     <RotateCcw />
+                                </button>
+                                <button type='button' className={`${styles.actionButton} ${styles.primaryActionButton}`} onClick={handlePlayToggle} title={isPlaying ? 'Stop preview' : 'Play the edited clip'} aria-label={isPlaying ? 'Stop preview' : 'Play the edited clip'}>
+                                    {isPlaying ? <Pause /> : <Play />}
+                                </button>
+                                <button type='button' className={`${styles.actionButton} ${styles.outlineActionButton}`} onClick={handleSave} title='Save the edited clip as a WAV file' aria-label='Save the edited clip as a WAV file'>
+                                    <Download />
                                 </button>
                             </div>
 

@@ -50,7 +50,9 @@ export function sliceAndGainBuffer(source: AudioBuffer, startSeconds: number, en
         const targetData = trimmed.getChannelData(channel);
 
         for (let index = 0; index < length; index += 1) {
-            targetData[index] = Math.max(-1, Math.min(1, sourceData[startSample + index] * gain));
+            // Soft-knee saturation instead of hard clipping: at high boost levels
+            // tanh keeps peaks musical rather than producing harsh digital distortion.
+            targetData[index] = Math.tanh(sourceData[startSample + index] * gain);
         }
     }
 

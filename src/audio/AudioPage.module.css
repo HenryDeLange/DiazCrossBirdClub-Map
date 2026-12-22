@@ -182,8 +182,55 @@
 }
 
 .sliderField input[type='range'] {
+    appearance: none;
+    -webkit-appearance: none;
+    box-sizing: border-box;
     width: 100%;
-    accent-color: var(--action-color);
+    height: 1.4rem;
+    margin: 0;
+    border: 1px solid var(--control-border);
+    border-radius: 0.7rem;
+    background: var(--control-bg);
+    cursor: pointer;
+}
+.sliderField input[type='range']::-webkit-slider-runnable-track {
+    height: 0.3rem;
+    margin: 0 0.55rem;
+    border-radius: 0.15rem;
+    background: color-mix(in srgb, var(--action-color) 35%, var(--control-bg));
+}
+.sliderField input[type='range']::-webkit-slider-thumb {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 1.05rem;
+    height: 1.05rem;
+    margin-top: -0.375rem;
+    border: 2px solid var(--control-border);
+    border-radius: 50%;
+    background: var(--action-color);
+}
+.sliderField input[type='range']::-moz-range-track {
+    height: 0.3rem;
+    margin: 0 0.55rem;
+    border-radius: 0.15rem;
+    background: color-mix(in srgb, var(--action-color) 35%, var(--control-bg));
+}
+.sliderField input[type='range']::-moz-range-thumb {
+    box-sizing: border-box;
+    width: 1.05rem;
+    height: 1.05rem;
+    border: 2px solid var(--control-border);
+    border-radius: 50%;
+    background: var(--action-color);
+}
+.sliderField input[type='range']:hover::-webkit-slider-thumb { border-color: var(--action-color); }
+.sliderField input[type='range']:hover::-moz-range-thumb { border-color: var(--action-color); }
+.sliderField input[type='range']:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+@media (hover: hover) {
+    .sliderField input[type='range']:hover { border-color: var(--action-color); }
 }
 
 .sliderLabel {
@@ -229,6 +276,18 @@
 .primaryActionButton svg { width: 1.5rem; height: 1.5rem; }
 @media (hover: hover) {
     .primaryActionButton:hover { border-color: #118394; background: #118394; color: #fff; }
+}
+
+.outlineActionButton {
+    border-color: var(--action-color);
+    color: var(--action-color);
+}
+@media (hover: hover) {
+    .outlineActionButton:hover {
+        border-color: #118394;
+        color: #118394;
+        background: color-mix(in srgb, var(--action-color) 12%, var(--control-bg));
+    }
 }
 
 .roundButton {
