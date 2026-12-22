@@ -2,7 +2,7 @@
   "name": "dcbc-map",
   "license": "MIT",
   "private": true,
-  "version": "2.0.78",
+  "version": "2.0.79",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
