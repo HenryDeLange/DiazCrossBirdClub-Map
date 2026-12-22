@@ -1,10 +1,11 @@
-import { ArrowLeft, Download, Mic, Pause, Play, RotateCcw, Square } from 'lucide-react';
+import { ArrowLeft, Download, Mic, MicOff, Pause, Play, RotateCcw, Square } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { getBasePathname } from '../appRouting';
 import { closeDecodeContext, computeSpectrogram, decodeAudioBlob, encodeWavBuffer, pickRecorderMimeType, sliceAndGainBuffer, type Spectrogram } from './audioProcessing';
 import styles from './AudioPage.module.css';
 
 type RecorderStatus = 'idle' | 'requesting' | 'recording' | 'processing' | 'ready';
+type PermissionDialog = 'explanation' | 'blocked' | null;
 type TrimHandleName = 'start' | 'end';
 type Recording = { buffer: AudioBuffer; spectrogram: Spectrogram; duration: number };
 
@@ -41,7 +42,7 @@ function describeMicError(error: unknown): string {
     const name = error instanceof DOMException ? error.name : '';
 
     if (name === 'NotAllowedError' || name === 'SecurityError') {
-        return 'Microphone access was blocked. Allow microphone use for this site in your browser settings, then try again.';
+        return '';
     }
 
     if (name === 'NotFoundError' || name === 'OverconstrainedError') {
@@ -53,6 +54,21 @@ function describeMicError(error: unknown): string {
     }
 
     return 'Recording could not be started. Check your microphone and try again.';
+}
+
+// The Permissions API does not cover "microphone" everywhere, so treat failures as "unknown".
+function isStandaloneApp(): boolean {
+    return window.matchMedia('(display-mode: standalone)').matches
+        || window.matchMedia('(display-mode: minimal-ui)').matches;
+}
+
+async function queryMicrophonePermission(): Promise<PermissionState | 'unknown'> {
+    try {
+        const permission = await navigator.permissions?.query({ name: 'microphone' as PermissionName });
+        return permission?.state ?? 'unknown';
+    } catch {
+        return 'unknown';
+    }
 }
 
 function formatTimestamp(seconds: number): string {
@@ -73,6 +89,7 @@ export default function AudioPage() {
     const [elapsedSeconds, setElapsedSeconds] = useState(0);
     const [isPlaying, setIsPlaying] = useState(false);
     const [saved, setSaved] = useState(false);
+    const [permissionDialog, setPermissionDialog] = useState<PermissionDialog>(null);
     const streamRef = useRef<MediaStream | null>(null);
     const recorderRef = useRef<MediaRecorder | null>(null);
     const chunksRef = useRef<Blob[]>([]);
@@ -287,9 +304,41 @@ export default function AudioPage() {
         } catch (recordingError) {
             streamRef.current = null;
             setStatus('idle');
-            setError(describeMicError(recordingError));
+            const message = describeMicError(recordingError);
+
+            if (message) {
+                setError(message);
+            } else {
+                setPermissionDialog('blocked');
+            }
         }
     }, [stopPreview]);
+
+    const handleRecordPress = useCallback(async () => {
+        setError('');
+
+        if (!window.isSecureContext) {
+            setStatus('idle');
+            setError('Audio recording requires a secure connection. Open this site over https, or from localhost, then try again.');
+            return;
+        }
+
+        if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+            setStatus('idle');
+            setError('Audio recording is not supported in this browser.');
+            return;
+        }
+
+        const permission = await queryMicrophonePermission();
+
+        if (permission === 'granted') {
+            await startRecording();
+        } else if (permission === 'denied') {
+            setPermissionDialog('blocked');
+        } else {
+            setPermissionDialog('explanation');
+        }
+    }, [startRecording]);
 
     const stopRecording = useCallback(() => {
         if (recorderRef.current && recorderRef.current.state === 'recording') {
@@ -556,7 +605,7 @@ export default function AudioPage() {
                             <button
                                 type='button'
                                 className={`${styles.roundButton} ${status === 'recording' ? styles.roundButtonRecording : ''}`}
-                                onClick={status === 'recording' ? stopRecording : startRecording}
+                                onClick={status === 'recording' ? stopRecording : handleRecordPress}
                                 disabled={status === 'requesting' || status === 'processing'}
                                 title={status === 'recording' ? 'Stop recording' : 'Start recording'}
                                 aria-label={status === 'recording' ? 'Stop recording' : 'Start recording'}
@@ -574,6 +623,76 @@ export default function AudioPage() {
                     )}
                 </div>
             </section>
+
+            {permissionDialog && (
+                <div
+                    className={styles.dialogBackdrop}
+                    role='dialog'
+                    aria-modal='true'
+                    aria-labelledby='audio-permission-title'
+                    onClick={() => setPermissionDialog(null)}
+                    onKeyDown={(event) => {
+                        if (event.key === 'Escape') {
+                            setPermissionDialog(null);
+                        }
+                    }}
+                >
+                    <div className={styles.dialog} onClick={(event) => event.stopPropagation()}>
+                        {permissionDialog === 'explanation' ? (
+                            <>
+                                <div className={styles.dialogIcon}><Mic /></div>
+                                <h2 id='audio-permission-title' className={styles.dialogTitle}>Allow microphone access</h2>
+                                <p className={styles.dialogText}>This page records audio using your device microphone. Your browser will ask permission next — the audio is processed and saved on your device and nothing is uploaded.</p>
+                                <div className={styles.dialogActions}>
+                                    <button type='button' className={styles.dialogSecondaryButton} onClick={() => setPermissionDialog(null)}>Not now</button>
+                                    <button
+                                        type='button'
+                                        className={styles.dialogPrimaryButton}
+                                        onClick={() => {
+                                            setPermissionDialog(null);
+                                            void startRecording();
+                                        }}
+                                    >
+                                        Continue
+                                    </button>
+                                </div>
+                            </>
+                        ) : (
+                            <>
+                                <div className={styles.dialogIcon}><MicOff /></div>
+                                <h2 id='audio-permission-title' className={styles.dialogTitle}>Microphone access is blocked</h2>
+                                <p className={styles.dialogText}>The browser has blocked the microphone for this site, so it has to be re-enabled in settings before recording can work:</p>
+                                {isStandaloneApp() ? (
+                                    <ol className={styles.dialogSteps}>
+                                        <li>Open this page in a regular browser tab — the app remembers its address, so a new tab lands on the same site.</li>
+                                        <li>In that tab, tap the padlock (or sliders) icon in the address bar.</li>
+                                        <li>Set microphone to <strong>Allow</strong>. The installed app shares this setting, so recording will work after reopening it.</li>
+                                    </ol>
+                                ) : (
+                                    <ol className={styles.dialogSteps}>
+                                        <li>Tap the padlock (or sliders) icon in the address bar.</li>
+                                        <li>Open site or permissions settings for this page.</li>
+                                        <li>Set microphone to <strong>Allow</strong>, then reload and try again.</li>
+                                    </ol>
+                                )}
+                                <div className={styles.dialogActions}>
+                                    <button
+                                        type='button'
+                                        className={styles.dialogPrimaryButton}
+                                        onClick={() => {
+                                            window.open(window.location.href, '_blank', 'noopener');
+                                            setPermissionDialog(null);
+                                        }}
+                                    >
+                                        Open in browser
+                                    </button>
+                                    <button type='button' className={styles.dialogSecondaryButton} onClick={() => setPermissionDialog(null)}>Got it</button>
+                                </div>
+                            </>
+                        )}
+                    </div>
+                </div>
+            )}
         </main>
     );
 }
