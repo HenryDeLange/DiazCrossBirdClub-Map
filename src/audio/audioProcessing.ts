@@ -334,6 +334,18 @@ export function spectrogramFrequencyTopFraction(frequencyHz: number, sampleRate:
     return 1 - exponent;
 }
 
+// Inverse of spectrogramFrequencyTopFraction: frequency under a fractional
+// top-edge position (0 = highest analysed, 1 = lowest). Positions past the edges
+// clamp to the range's boundary frequencies, mirroring the forward mapping.
+export function spectrogramFrequencyAtTopFraction(topFraction: number, sampleRate: number): number {
+    const minBin = spectrogramMinBin(sampleRate);
+    const maxBin = FFT_SIZE / 2 - 1;
+    const clamped = Math.max(0, Math.min(1, topFraction));
+    const bin = minBin * Math.pow(maxBin / minBin, 1 - clamped);
+
+    return (bin * sampleRate) / FFT_SIZE;
+}
+
 // Frequency bounds the rendered spectrogram covers, derived from the analysis
 // settings so the labels and the zoom limits can never disagree.
 export function spectrogramFrequencyBounds(sampleRate: number): SpectrogramFrequencyBounds {

@@ -1,7 +1,7 @@
 import { spectrogramFrequencyBounds } from './audioProcessing';
 import type { FrequencyRange } from './audioProcessing';
 import type { SpectrogramScale } from './spectrogramScale';
-import type { DenoisePresetName, FrequencyAxis, FrequencyLabel } from './audioTypes';
+import type { DenoiseIntensity, FrequencyAxis, FrequencyLabel, KeepBand } from './audioTypes';
 
 // Clip settings shared across the editor hook and its controls.
 export function clamp(value: number, min: number, max: number): number {
@@ -14,45 +14,151 @@ export const keyboardLargeNudgeSeconds = 1;
 export const maxGainPercent = 400;
 export const gainStepPercent = 10;
 
-// Noise reduction is deliberately fixed-preset, not a free slider: the audible
-// difference between settings is coarse, and presets keep the worker cache to a
-// predictable handful of entries. The `off` preset skips the worker entirely.
-export const denoisePresets: Array<{ value: DenoisePresetName; label: string; intensity: number }> = [
-    { value: 'off', label: 'Off', intensity: 0 },
-    { value: 'low', label: 'Low', intensity: 0.3 },
-    { value: 'medium', label: 'Medium', intensity: 0.6 },
-    { value: 'high', label: 'High', intensity: 1 }
-];
+// Noise reduction cycles through three fixed intensities — off, partial
+// (50%), and full (100%) — through one header button; coarse steps keep the
+// worker cache to a predictable handful of entries. Intensity 0 passes the
+// audio through untouched.
+export const denoiseIntensitySteps: ReadonlyArray<DenoiseIntensity> = [0, 0.5, 1];
 
-// Denoising blocks whole frequency bands instead of estimating a noise floor,
-// so the user can turn off everything below ~0.5 kHz, above ~5 kHz, or any
-// combination. Edges sit on a 0.5k grid and follow where bird calls are
-// usually not: rumble and traffic on the outside, mid-range traffic in between.
-// The top band's upper edge is clamped to Nyquist by the filter and the crop,
-// so one constant works for any sample rate.
-const formatBandRange = (range: FrequencyRange): string => {
-    const formatHz = (hz: number): string => hz >= 1000 ? `${hz / 1000}k` : String(hz);
+export function denoiseIntensityNext(intensity: DenoiseIntensity): DenoiseIntensity {
+    return denoiseIntensitySteps[(denoiseIntensitySteps.indexOf(intensity) + 1) % denoiseIntensitySteps.length];
+}
 
-    return `${formatHz(range.lowHz)}-${formatHz(range.highHz)} Hz`;
-};
+export function denoiseIntensityLabel(intensity: DenoiseIntensity): string {
+    return intensity === 0 ? 'Off' : intensity === 0.5 ? 'Partial (50%)' : 'Full (100%)';
+}
 
-export const narrowBands: Array<{ id: string; label: string; range: FrequencyRange }> = [
-    { id: 'rumble', label: 'Rumble', range: { lowHz: 0, highHz: 500 } },
-    { id: 'mid-low', label: 'Mid-low', range: { lowHz: 500, highHz: 1500 } },
-    { id: 'mid', label: 'Mid', range: { lowHz: 1500, highHz: 2500 } },
-    { id: 'mid-high', label: 'Mid-high', range: { lowHz: 2500, highHz: 5000 } },
-    { id: 'upper', label: 'Upper', range: { lowHz: 5000, highHz: 24000 } }
-].map((band) => ({ ...band, label: `${band.label} (${formatBandRange(band.range)})` }));
+// Denoising keeps the frequency bands the user drew on the spectrogram and
+// attenuates everything outside them, so the worker receives the complement of
+// the drawn bands. Bands are clamped to the analysed range (drawing already
+// merges overlaps, so no region is ever covered twice). The complement runs
+// over the analysed range only: frequencies below/above it are never produced
+// by the spectrogram. With no band inside the analysed range nothing is
+// blocked, so the audio passes through untouched.
+export function blockedRangesOutsideKeepBands(keepBands: ReadonlyArray<KeepBand>, sampleRate: number): FrequencyRange[] {
+    if (keepBands.length === 0) {
+        return [];
+    }
 
-// Bands blocked by default: everything below 0.5 kHz and above 5 kHz, leaving
-// the 0.5-5 kHz band normal calls live in. The user can toggle each band back
-// on.
-export const defaultBlockedBands: string[] = ['rumble', 'upper'];
+    const { minHz, maxHz } = spectrogramFrequencyBounds(sampleRate);
+    const clamped = keepBands
+        .map((band) => ({
+            lowHz: Math.max(minHz, Math.min(band.lowHz, band.highHz)),
+            highHz: Math.min(maxHz, Math.max(band.lowHz, band.highHz))
+        }))
+        .filter((band) => band.highHz > band.lowHz)
+        .sort((first, second) => first.lowHz - second.lowHz);
 
-export function denoisePresetIntensity(value: DenoisePresetName): number {
-    const preset = denoisePresets.find((entry) => entry.value === value);
+    // Nothing lands inside the analysed range (only reachable if a band was
+    // drawn before the scale existed): treat it like no bands at all instead of
+    // blocking the whole clip.
+    if (clamped.length === 0) {
+        return [];
+    }
 
-    return preset ? preset.intensity : 0;
+    const blocked: FrequencyRange[] = [];
+    let cursor = minHz;
+
+    for (const band of clamped) {
+        if (band.lowHz > cursor) {
+            blocked.push({ lowHz: cursor, highHz: band.lowHz });
+        }
+
+        // Advances monotonically so overlapping or nested bands never produce
+        // a negative-width gap or re-block an already kept region.
+        cursor = Math.max(cursor, band.highHz);
+    }
+
+    if (cursor < maxHz) {
+        blocked.push({ lowHz: cursor, highHz: maxHz });
+    }
+
+    return blocked;
+}
+
+// Adds a drawn band to the set, merging it with every existing band it
+// touches so overlapping or adjacent bands become a single keep range. Bands
+// keep their order (the new range takes the first merged band's slot), so
+// overlays never jump around when a draw lands beside them. The result is
+// sorted by lowHz and invariant: no two bands overlap.
+export function mergeKeepBands(keepBands: ReadonlyArray<KeepBand>, lowHz: number, highHz: number): KeepBand[] {
+    const merged: Array<{ lowHz: number; highHz: number }> = [];
+    const low = Math.min(lowHz, highHz);
+    const high = Math.max(lowHz, highHz);
+    let absorbed = false;
+
+    for (const band of keepBands) {
+        if (band.highHz < low || band.lowHz > high) {
+            merged.push({ lowHz: band.lowHz, highHz: band.highHz });
+        } else if (merged.length === 0 || merged[merged.length - 1].highHz < band.lowHz) {
+            merged.push({ lowHz: Math.min(band.lowHz, low), highHz: Math.max(band.highHz, high) });
+            absorbed = true;
+        } else {
+            const last = merged[merged.length - 1];
+            last.lowHz = Math.min(last.lowHz, band.lowHz, low);
+            last.highHz = Math.max(last.highHz, band.highHz, high);
+            absorbed = true;
+        }
+    }
+
+    // No existing band overlapped the draw, so the draw stands on its own.
+    if (!absorbed) {
+        merged.push({ lowHz: low, highHz: high });
+    }
+
+    return merged
+        .sort((first, second) => first.lowHz - second.lowHz)
+        .map((band, index) => ({ id: `keep-${index}`, lowHz: band.lowHz, highHz: band.highHz }));
+}
+
+// Cuts every drawn band that intersects the erased range: a band fully inside
+// the cut disappears, one straddling an edge is trimmed to the part outside
+// it, and one spanning the cut splits into two bands. Returns null when the
+// cut touches no band so callers can bail out without re-rendering.
+export function subtractRangesFromKeepBands(keepBands: ReadonlyArray<KeepBand>, lowHz: number, highHz: number): KeepBand[] | null {
+    const cutLow = Math.min(lowHz, highHz);
+    const cutHigh = Math.max(lowHz, highHz);
+
+    if (cutHigh <= cutLow || keepBands.length === 0) {
+        return null;
+    }
+
+    let changed = false;
+    const remaining: Array<{ lowHz: number; highHz: number }> = [];
+
+    for (const band of keepBands) {
+        if (band.highHz <= cutLow || band.lowHz >= cutHigh) {
+            remaining.push({ lowHz: band.lowHz, highHz: band.highHz });
+            continue;
+        }
+
+        changed = true;
+
+        if (band.lowHz < cutLow) {
+            remaining.push({ lowHz: band.lowHz, highHz: cutLow });
+        }
+
+        if (band.highHz > cutHigh) {
+            remaining.push({ lowHz: cutHigh, highHz: band.highHz });
+        }
+    }
+
+    return changed
+        ? remaining
+            .sort((first, second) => first.lowHz - second.lowHz)
+            .map((band, index) => ({ id: `keep-${index}`, lowHz: band.lowHz, highHz: band.highHz }))
+        : null;
+}
+
+const hertzPerKilohertz = 1000;
+
+// Short human label for a drawn keep band (e.g. `550 Hz-1.8 kHz`), used on the
+// band overlays. Every edge is written in kHz with one decimal, which keeps
+// single-band labels stable in width while the band is being redrawn.
+export function formatKeepBandLabel(lowHz: number, highHz: number): string {
+    const formatEdge = (hz: number): string => String(Number((hz / hertzPerKilohertz).toFixed(1)));
+
+    return `${formatEdge(lowHz)}-${formatEdge(highHz)} kHz`;
 }
 
 export function formatTimestamp(seconds: number): string {
@@ -92,17 +198,15 @@ export function clipFileName(finishedAt: Date): string {
     return `${formatSaveTimestamp(finishedAt)}_bird_call.wav`;
 }
 
-// The spectrogram's vertical axis is the fixed bird-call log warp with the
-// optional band-crop applied on top (see spectrogramScale), so tick positions
-// vary with the visible range. Candidates are picked from the top down and any
-// landing too close to the one before it is dropped, which keeps the scale
-// readable without measuring the element. The visible ceiling and floor always
-// get a label. Tick marks and labels are added or removed as the available
-// space changes.
+// The spectrogram's vertical axis is the fixed bird-call log warp over the full
+// analysed range (see spectrogramScale). Candidates are picked from the top down
+// and any landing too close to the one before it is dropped, which keeps the
+// scale readable without measuring the element. The visible ceiling and floor
+// always get a label. Tick marks and labels are added or removed as the
+// available space changes.
 const frequencyStepCandidatesHz = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000];
 const maxFrequencyTicks = 14;
 const frequencyTickSpacingPercent = 4.5;
-const hertzPerKilohertz = 1000;
 
 function formatFrequencyTick(hertz: number, inKilohertz: boolean, stepHz: number): string {
     if (!inKilohertz) {
@@ -137,7 +241,7 @@ export function buildFrequencyAxis(scale: SpectrogramScale, sampleRate: number):
     }
 
     // Ticks are placed at fixed frequency multiples (10/20/25/50/100...), then
-    // positioned through the scale so they move with the warp and crop.
+    // positioned through the scale so they follow the warp.
     const candidates: FrequencyLabel[] = [];
 
     for (let hz = Math.ceil(bottomHz / stepHz) * stepHz; hz < topHz; hz += stepHz) {
@@ -184,8 +288,8 @@ export function buildFrequencyAxis(scale: SpectrogramScale, sampleRate: number):
 
 // Volume is applied to the clip when it is played or exported, so it is
 // deliberately not part of the denoise cache key (it never changes the
-// denoised signal, only its level). The blocked bands are part of the key
-// because they change what the worker returns.
+// denoised signal, only its level). The blocked ranges (derived from the drawn
+// keep bands) are part of the key because they change what the worker returns.
 export function denoiseCacheKey(startSeconds: number, endSeconds: number, intensity: number, blockedBands: FrequencyRange[]): string {
     const bands = blockedBands
         .map((band) => `${Math.round(band.lowHz)}-${Math.round(band.highHz)}`)

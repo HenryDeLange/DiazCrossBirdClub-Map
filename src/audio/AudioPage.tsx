@@ -42,6 +42,11 @@ function AudioEditorRecording({ recording, onRerecord }: Readonly<AudioEditorRec
                 frequencyAxis={editor.frequencyAxis}
                 scale={editor.scale}
                 previewAudioRef={editor.previewAudioRef}
+                denoiseIntensity={editor.denoiseIntensity}
+                onCycleDenoiseIntensity={editor.cycleDenoiseIntensity}
+                keepBands={editor.keepBands}
+                onKeepBandAdd={editor.addKeepBand}
+                onRemoveBandRange={editor.removeBandRange}
                 onTrimStartChange={editor.setTrimStart}
                 onTrimEndChange={editor.setTrimEnd}
                 onStopPreview={editor.stopPreview}
@@ -50,15 +55,11 @@ function AudioEditorRecording({ recording, onRerecord }: Readonly<AudioEditorRec
 
             <ClipControls
                 gainPercent={editor.gainPercent}
-                denoisePreset={editor.denoisePreset}
-                blockedBandIds={editor.blockedBandIds}
                 denoisingBusy={editor.denoisingBusy}
                 isPlaying={editor.isPlaying}
                 saved={editor.saved}
                 fileName={clipFileName(recording.finishedAt)}
                 onGainChange={handleGainChange}
-                onDenoisePresetChange={editor.setDenoisePreset}
-                onBlockedBandToggle={editor.toggleBlockedBand}
                 onPlayToggle={() => void editor.togglePlayback()}
                 onSave={() => void editor.saveClip()}
                 onRerecord={onRerecord}

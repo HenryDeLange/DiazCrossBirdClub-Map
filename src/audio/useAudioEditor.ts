@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { applyGainInPlace, createPcmBuffer, encodeWavBuffer, SPECTROGRAM_COLUMNS, sliceChannels, type Spectrogram } from './audioProcessing';
 import { DenoiseCancelledError, runClipSpectrogramJob, runDenoiseJob, type DenoiseJobRequest, type DenoiseJobResult } from './denoiseWorkerClient';
-import { buildFrequencyAxis, clamp, clipFileName, defaultBlockedBands, denoiseCacheKey, denoisePresetIntensity, narrowBands } from './audioUtils';
+import { blockedRangesOutsideKeepBands, buildFrequencyAxis, clamp, clipFileName, denoiseCacheKey, denoiseIntensityNext, mergeKeepBands, subtractRangesFromKeepBands } from './audioUtils';
 import { buildSpectrogramScale } from './spectrogramScale';
 import type { SpectrogramScale } from './spectrogramScale';
-import type { ClipView, DenoisePresetName, FrequencyAxis, Recording } from './audioTypes';
+import type { ClipView, DenoiseIntensity, FrequencyAxis, KeepBand, Recording } from './audioTypes';
 
 // The denoise job for a trim only starts once the settings have been stable
 // for this long, so dragging handles or cycling the denoise preset never
@@ -15,12 +15,11 @@ const denoiseAutoRunDelayMs = 300;
 const denoiseOverlayDelayMs = 250;
 const downloadRevokeDelayMs = 10_000;
 const processingFailedError = 'The clip could not be processed. Please try again.';
-
 export type AudioEditorState = {
     trimStart: number;
     trimEnd: number;
     gainPercent: number;
-    denoisePreset: DenoisePresetName;
+    denoiseIntensity: DenoiseIntensity;
     isPlaying: boolean;
     saved: boolean;
     error: string;
@@ -32,13 +31,16 @@ export type AudioEditorState = {
     clipSeconds: number;
     previewAudioRef: RefObject<HTMLAudioElement | null>;
     scale: SpectrogramScale;
-    blockedBandIds: string[];
+    // Frequency bands the user drew on the spectrogram to keep, sorted by
+    // lowHz and never overlapping (draws merge, erases cut).
+    keepBands: KeepBand[];
     setTrimStart: (value: number) => void;
     setTrimEnd: (value: number) => void;
     stopPreview: () => void;
     setGainPercent: (value: number) => void;
-    setDenoisePreset: (preset: DenoisePresetName) => void;
-    toggleBlockedBand: (id: string) => void;
+    cycleDenoiseIntensity: () => void;
+    addKeepBand: (lowHz: number, highHz: number) => void;
+    removeBandRange: (lowHz: number, highHz: number) => void;
     seekTo: (seconds: number) => void;
     togglePlayback: () => Promise<void>;
     saveClip: () => Promise<void>;
@@ -51,7 +53,7 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
     const [trimStart, setTrimStart] = useState(0);
     const [trimEnd, setTrimEnd] = useState(recording.duration);
     const [gainPercent, setGainPercent] = useState(100);
-    const [denoisePreset, setDenoisePresetState] = useState<DenoisePresetName>('off');
+    const [denoiseIntensity, setDenoiseIntensity] = useState<DenoiseIntensity>(0);
     const [isPlaying, setIsPlaying] = useState(false);
     const [saved, setSaved] = useState(false);
     const [error, setError] = useState('');
@@ -80,33 +82,28 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
     // Clip-time position the preview should start (or continue) from when the
     // user clicks the spectrogram; consumed by the next playback start.
     const pendingSeekRef = useRef<number | null>(null);
-    // Bands the user picked to block. Kept as state even at Off so toggling
-    // bands before picking a strength sticks when they do.
-    const [blockedBandIds, setBlockedBandIds] = useState<string[]>(defaultBlockedBands);
+    // Frequency bands the user drew on the spectrogram to keep. Kept as state
+    // even at intensity 0 so drawing before picking a strength sticks when
+    // they do. Bands are merged on draw and cut on erase, so the worker's
+    // blocked ranges never double-attenuate a shared edge.
+    const [keepBands, setKeepBands] = useState<KeepBand[]>([]);
     const clipSeconds = trimEnd - trimStart;
     const sampleRate = recording.buffer.sampleRate;
-    // Bands that actually get blocked. The display crop only applies while a
-    // denoise strength above Off is selected: at Off the audio is untouched,
-    // so the spectrogram should show the full analysed range too.
-    const activeBlockedBands = useMemo(
-        () => (denoisePresetIntensity(denoisePreset) > 0
-            ? narrowBands.filter((band) => blockedBandIds.includes(band.id)).map((band) => band.range)
-            : []),
-        [blockedBandIds, denoisePreset]
-    );
-    // Bands handed to the denoise worker: the selection regardless of
-    // strength, so toggling bands while at Off still caches correctly and
-    // resumes the crop the moment a strength is picked.
+    // Frequency ranges the denoise worker must attenuate: the complement of
+    // the keep bands inside the analysed range. With no bands drawn this is
+    // empty and the worker passes the audio through untouched.
     const blockedBands = useMemo(
-        () => narrowBands.filter((band) => blockedBandIds.includes(band.id)).map((band) => band.range),
-        [blockedBandIds]
+        () => blockedRangesOutsideKeepBands(keepBands, sampleRate),
+        [keepBands, sampleRate]
     );
 
-    // The scale combines the fixed bird-call warp with the band crop, so the
-    // graphic, the tick marks, and the blocked ranges never disagree.
+    // The scale is the fixed bird-call warp over the full analysed range: at
+    // intensity 0 or with nothing drawn the audio is untouched, and at partial
+    // the kept-but-attenuated audio must stay visible too, so the display is
+    // never cropped to the keep bands.
     const scale = useMemo(
-        () => buildSpectrogramScale(sampleRate, activeBlockedBands),
-        [activeBlockedBands, sampleRate]
+        () => buildSpectrogramScale(sampleRate, []),
+        [sampleRate]
     );
 
     // Labelled frequency scale beside the spectrogram; ticks follow the same
@@ -128,18 +125,30 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
         setIsPlaying(false);
     }, []);
 
-    const setDenoisePreset = useCallback((preset: DenoisePresetName) => {
+    const cycleDenoiseIntensity = useCallback(() => {
         stopPreview();
-        setDenoisePresetState(preset);
+        setDenoiseIntensity((current) => denoiseIntensityNext(current));
     }, [stopPreview]);
 
-    const toggleBlockedBand = useCallback((id: string) => {
+    // Both mutate the keep-band set mid-edit, so an in-flight preview of the
+    // old selection is stopped first. Draws merge into any band they touch;
+    // a released erase only stops the preview when it actually cut something.
+    const addKeepBand = useCallback((lowHz: number, highHz: number) => {
         stopPreview();
-        setBlockedBandIds((current) => current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]);
+        setKeepBands((current) => mergeKeepBands(current, lowHz, highHz));
+    }, [stopPreview]);
+
+    const removeBandRange = useCallback((lowHz: number, highHz: number) => {
+        stopPreview();
+        setKeepBands((current) => {
+            const next = subtractRangesFromKeepBands(current, lowHz, highHz);
+
+            return next ?? current;
+        });
     }, [stopPreview]);
 
     const buildDenoiseRequest = useCallback((): { key: string; request: DenoiseJobRequest } | null => {
-        const intensity = denoisePresetIntensity(denoisePreset);
+        const intensity = denoiseIntensity;
 
         return {
             key: denoiseCacheKey(trimStart, trimEnd, intensity, blockedBands),
@@ -151,7 +160,7 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
                 spectrogramColumns: SPECTROGRAM_COLUMNS
             }
         };
-    }, [blockedBands, denoisePreset, recording, trimEnd, trimStart]);
+    }, [blockedBands, denoiseIntensity, recording, trimEnd, trimStart]);
 
     // Trim + (optional) denoise results are cached per trim/noise setting so
     // playback, the spectrogram, and the saved file all share one pipeline.
@@ -218,8 +227,8 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
 
     // Keep the finished denoise pipeline in sync with the selected trim: after
     // the settings settle for a moment, process the clip so dragging handles
-    // and preset changes do not spam the worker (and so its spectrogram is
-    // ready by the time playback needs it).
+    // and intensity changes do not spam the worker (and so its spectrogram
+    // is ready by the time playback needs it).
     useEffect(() => {
         const built = buildDenoiseRequest();
 
@@ -250,7 +259,7 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
     // finished denoise output. The key changes the moment a setting commits,
     // and the effect below recomputes the overlay right away, so the graphic
     // can show the overlay only while it matches the current settings.
-    const clipDenoiseKey = denoiseCacheKey(trimStart, trimEnd, denoisePresetIntensity(denoisePreset), blockedBands);
+    const clipDenoiseKey = denoiseCacheKey(trimStart, trimEnd, denoiseIntensity, blockedBands);
     const clipViewKey = useMemo(
         () => `${clipDenoiseKey}:${gainPercent}:${denoisedVersion}`,
         [clipDenoiseKey, denoisedVersion, gainPercent]
@@ -275,7 +284,7 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
         // actually altered — or a changed level — earns an overlay. The
         // worker passthrough condition is `intensity <= 0 || no bands`, so
         // mirroring it here keeps the overlay in sync with real changes.
-        const denoiseChangedAudio = denoisePresetIntensity(denoisePreset) > 0 && blockedBands.length > 0;
+        const denoiseChangedAudio = denoiseIntensity > 0 && blockedBands.length > 0;
         const overlayWanted = (useDenoised && denoiseChangedAudio) || gainPercent !== 100;
 
         // When no overlay is wanted, any previously published clipView goes
@@ -314,7 +323,7 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
                     setClipViewBusy(false);
                 }
             });
-    }, [blockedBands, clipDenoiseKey, clipView, clipViewBusy, clipViewKey, denoisePreset, denoisedVersion, gainPercent, recording, trimEnd, trimStart]);
+    }, [blockedBands, clipDenoiseKey, clipView, clipViewBusy, clipViewKey, denoiseIntensity, denoisedVersion, gainPercent, recording, trimEnd, trimStart]);
 
     // Volume is applied at output time so cached denoise results stay reusable
     // when the level slider moves.
@@ -483,7 +492,7 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
         trimStart,
         trimEnd,
         gainPercent,
-        denoisePreset,
+        denoiseIntensity,
         isPlaying,
         saved,
         error,
@@ -495,13 +504,14 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
         clipSeconds,
         previewAudioRef,
         scale,
-        blockedBandIds,
+        keepBands,
         setTrimStart,
         setTrimEnd,
         stopPreview,
         setGainPercent,
-        setDenoisePreset,
-        toggleBlockedBand,
+        cycleDenoiseIntensity,
+        addKeepBand,
+        removeBandRange,
         seekTo,
         togglePlayback,
         saveClip

@@ -349,6 +349,70 @@
     white-space: nowrap;
 }
 
+/* While a band tool (draw or erase) is armed, presses on the graphic draw
+   or cut frequency bands instead of seeking, so the cursor says "draw"
+   rather than "move here". */
+.spectrogramBandDrawing { cursor: crosshair; }
+
+/* Region outside every drawn keep band. Dimmed while a band tool is armed
+   (so a drag reads as "keep this strip, drop the rest") and whenever noise
+   reduction is on, at the selected intensity. The base rule is the 50%
+   strength; the full class darkens it for 100%. */
+.bandDimMask {
+    position: absolute;
+    left: 0;
+    right: 0;
+    background: var(--spectrogram-dim);
+    pointer-events: none;
+}
+.bandDimMaskPartial {
+    background: color-mix(in srgb, var(--spectrogram-dim) 60%, transparent);
+}
+.bandDimMaskFull {
+    background: var(--spectrogram-dim);
+}
+
+/* One drawn keep band: a full-width strip with dashed edges, because the band
+   is a frequency range and time stays governed by the trim handles.
+   Inert overlay — bands are removed with the erase tool, so clicks pass
+   straight through to the graphic's seek gesture. */
+.keepBand {
+    position: absolute;
+    left: 0;
+    right: 0;
+    box-sizing: border-box;
+    border-top: 1.5px dashed var(--action-color);
+    border-bottom: 1.5px dashed var(--action-color);
+    background: color-mix(in srgb, var(--action-color) 12%, transparent);
+    pointer-events: none;
+}
+
+/* The box under the pointer while it is being dragged: a keep band being
+   drawn, or a region being cut out of the bands while erasing. */
+.keepBandDraft {
+    background: color-mix(in srgb, var(--action-color) 26%, transparent);
+}
+.keepBandDraftErasing {
+    border-top-style: solid;
+    border-bottom-style: solid;
+    border-color: var(--control-text);
+    background: color-mix(in srgb, var(--control-text) 18%, transparent);
+}
+
+.keepBandLabel {
+    position: absolute;
+    top: 0.1rem;
+    left: 0.3rem;
+    padding: 0 0.2rem;
+    border-radius: 0.2rem;
+    background: color-mix(in srgb, var(--panel-bg) 78%, transparent);
+    color: var(--action-color);
+    font-size: 0.58rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
 /* Purpose icon at the foot of each trim handle, in a round badge so it reads
    as a grab point; the whole handle (line, badge, icon) shares the drag and
    keyboard interaction. */
@@ -397,6 +461,18 @@
 .iconButton:disabled { cursor: default; }
 @media (hover: hover) {
     .iconButton:not(:disabled):hover { background: var(--button-hover); color: var(--action-color); }
+}
+
+/* Band-tool toggle in the spectrogram header: same icon-button shell, tinted
+   while armed so the mode reads as on at a glance. */
+.bandToolButton svg { width: 1.05rem; height: 1.05rem; }
+.bandToolButtonActive {
+    background: color-mix(in srgb, var(--action-color) 22%, transparent);
+    color: var(--action-color);
+    box-shadow: inset 0 0 0 1px var(--action-color);
+}
+@media (hover: hover) {
+    .bandToolButtonActive:not(:disabled):hover { background: color-mix(in srgb, var(--action-color) 34%, transparent); color: var(--action-color); }
 }
 
 /* No min-width: the value sits right against the slider end instead of
@@ -473,83 +549,6 @@
 .sliderField input[type='range']:disabled { opacity: 0.5; cursor: default; }
 @media (hover: hover) {
     .sliderField input[type='range']:hover { border-color: var(--action-color); }
-}
-
-/* Labelled control stack: the denoise row holds a label plus the segmented
-   toggle groups, so it needs its own column layout inside the shared row. */
-.controlBody {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.3rem;
-    min-width: 0;
-}
-
-.controlLabel {
-    color: var(--drawer-muted);
-    font-size: 0.72rem;
-    font-weight: 600;
-}
-
-/* Segmented toggle groups for the fixed denoise presets and the blocked-band
-   chips; mirrors the drawer's location type tabs. */
-.toggleTabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0;
-    box-sizing: border-box;
-    width: 100%;
-    min-width: 0;
-    padding: 0;
-    border: 1px solid var(--control-border);
-    border-radius: 0.4rem;
-    background: var(--control-bg);
-    overflow: hidden;
-}
-
-.toggleTab {
-    display: flex;
-    flex: 1 1 0;
-    align-items: center;
-    justify-content: center;
-    gap: 0.3rem;
-    box-sizing: border-box;
-    min-width: 0;
-    padding: 0.38rem 0.5rem;
-    border: 0;
-    border-right: 1px solid var(--control-border);
-    border-radius: 0;
-    background: transparent;
-    color: var(--control-text);
-    font: inherit;
-    font-size: 0.7rem;
-    font-weight: 700;
-    cursor: pointer;
-    text-align: center;
-    white-space: nowrap;
-}
-
-.toggleTab:last-child { border-right: 0; }
-
-.toggleChip {
-    min-width: 5.2rem;
-    padding-inline: 0.4rem;
-    font-size: 0.62rem;
-    font-weight: 600;
-}
-
-.toggleTabActive {
-    background: color-mix(in srgb, var(--action-color) 30%, var(--control-bg));
-    color: var(--page-text);
-    box-shadow: inset 0 0 0 1px var(--action-color);
-}
-
-.toggleTab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-.toggleTab:disabled { opacity: 0.5; cursor: default; }
-@media (hover: hover) {
-    .toggleTab:not(:disabled):hover { background: var(--button-hover); }
-    .toggleTabActive:not(:disabled):hover { background: color-mix(in srgb, var(--action-color) 40%, var(--control-bg)); }
 }
 
 /* File name the download button will use, shown below the last setting so

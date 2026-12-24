@@ -3,8 +3,20 @@ import type { Spectrogram } from './audioProcessing';
 export type RecorderStatus = 'idle' | 'requesting' | 'recording' | 'processing' | 'ready';
 export type PermissionDialog = 'explanation' | 'blocked' | null;
 export type TrimHandleName = 'start' | 'end';
-// Fixed noise-reduction strengths offered by the denoise toggle.
-export type DenoisePresetName = 'off' | 'low' | 'medium' | 'high';
+// The three noise-reduction strengths, cycled by one header button: audio
+// outside the drawn keep bands is left untouched (0), halved (0.5), or
+// silenced (1).
+export type DenoiseIntensity = 0 | 0.5 | 1;
+
+// One frequency range the user drew on the spectrogram to keep. Everything
+// outside the drawn bands is attenuated at the selected denoise strength.
+// Bands never overlap: drawing over an existing band merges it into one
+// range, and erasing cuts a drawn range into the pieces that stay.
+export type KeepBand = {
+    id: string;
+    lowHz: number;
+    highHz: number;
+};
 
 export type Recording = {
     // Unique per capture; clip settings, denoise results, and previews are

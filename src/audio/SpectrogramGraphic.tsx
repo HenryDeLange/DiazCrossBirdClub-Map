@@ -1,15 +1,49 @@
-import { AudioLines, Loader, SkipBack, SkipForward } from 'lucide-react';
+import { AudioLines, Loader, SkipBack, SkipForward, SquareDashedPlus, SquareDashedX, Volume1, Volume2, VolumeOff } from 'lucide-react';
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { useTheme } from '../theme/useTheme';
 import { drawSpectrogram, type SpectrogramClip } from './spectrogramCanvas';
 import type { SpectrogramThemeName } from './spectrogramCanvasTheme';
-import { formatTimestamp, keyboardLargeNudgeSeconds, keyboardNudgeSeconds, minClipSeconds, splitTimestamp } from './audioUtils';
+import { denoiseIntensityLabel, formatKeepBandLabel, formatTimestamp, keyboardLargeNudgeSeconds, keyboardNudgeSeconds, minClipSeconds, splitTimestamp } from './audioUtils';
 import type { SpectrogramScale } from './spectrogramScale';
-import type { ClipView, FrequencyAxis, Recording, TrimHandleName } from './audioTypes';
+import type { ClipView, DenoiseIntensity, FrequencyAxis, KeepBand, Recording, TrimHandleName } from './audioTypes';
 import styles from './AudioPage.module.css';
 
 // Both trim positions while a handle is being dragged.
 type TrimDraft = { start: number; end: number };
+
+// Which frequency-band tool is armed, if any: 'draw' adds a keep band, 'erase'
+// cuts every band the released box covers. Only one is armed at a time.
+type BandTool = 'draw' | 'erase' | null;
+
+// Smallest vertical drag (as a share of the graphic height) that still counts
+// as a drawn band or erase; shorter drags are mistaps and are discarded.
+const minBandDragFraction = 0.015;
+// Bands shorter than this share of the graphic height draw without their
+// frequency label, which would not fit inside them.
+const keepBandLabelMinFraction = 0.045;
+
+// Display-fraction gaps between the drawn bands (0 = top, 1 = bottom): the
+// regions outside the keep bands. Bands are always disjoint (draws merge and
+// erases cut), so no region is covered twice.
+function displayGaps(bands: ReadonlyArray<{ top: number; bottom: number }>): Array<{ top: number; bottom: number }> {
+    const sorted = [...bands].sort((first, second) => first.top - second.top);
+    const gaps: Array<{ top: number; bottom: number }> = [];
+    let cursor = 0;
+
+    for (const band of sorted) {
+        if (band.top > cursor) {
+            gaps.push({ top: cursor, bottom: band.top });
+        }
+
+        cursor = Math.max(cursor, band.bottom);
+    }
+
+    if (cursor < 1) {
+        gaps.push({ top: cursor, bottom: 1 });
+    }
+
+    return gaps;
+}
 
 // Time text with a single muted decimal digit after the seconds (e.g. 0:05.3),
 // used for the total length and every clip-time label on the graphic.
@@ -38,6 +72,16 @@ type SpectrogramGraphicProps = {
     frequencyAxis: FrequencyAxis;
     scale: SpectrogramScale;
     previewAudioRef: RefObject<HTMLAudioElement | null>;
+    // Current noise-reduction intensity, cycled by the header button; the
+    // dim masks mirror it (half strength at 50%, full at 100%).
+    denoiseIntensity: DenoiseIntensity;
+    onCycleDenoiseIntensity: () => void;
+    // Drawn keep bands and their mutators: while 'draw' is armed a vertical
+    // drag on the graphic adds a band (merging with any it touches), and
+    // while 'erase' is armed a drag cuts the bands it covers.
+    keepBands: KeepBand[];
+    onKeepBandAdd: (lowHz: number, highHz: number) => void;
+    onRemoveBandRange: (lowHz: number, highHz: number) => void;
     onTrimStartChange: (value: number) => void;
     onTrimEndChange: (value: number) => void;
     onStopPreview: () => void;
@@ -56,6 +100,11 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
     frequencyAxis,
     scale,
     previewAudioRef,
+    denoiseIntensity,
+    onCycleDenoiseIntensity,
+    keepBands,
+    onKeepBandAdd,
+    onRemoveBandRange,
     onTrimStartChange,
     onTrimEndChange,
     onStopPreview,
@@ -68,6 +117,13 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
     // clip view, denoise jobs, and canvas repaints) stays on the committed
     // values until the pointer is released, so dragging never stutters.
     const [draftTrim, setDraftTrim] = useState<TrimDraft | null>(null);
+    // Which band tool is armed, if any: vertical drags on the graphic then
+    // draw or cut keep bands instead of seeking. The draft holds the box
+    // under construction in display-fraction space (0 = top, 1 = bottom); a
+    // released drag commits it as frequencies, a cancelled or tiny one is
+    // discarded.
+    const [activeBandTool, setActiveBandTool] = useState<BandTool>(null);
+    const [draftBand, setDraftBand] = useState<{ top: number; bottom: number } | null>(null);
     const activeTheme: SpectrogramThemeName = isDarkMode ? 'dark' : 'light';
     const currentStart = draftTrim ? draftTrim.start : trimStart;
     const currentEnd = draftTrim ? draftTrim.end : trimEnd;
@@ -181,6 +237,17 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
     // Latest seek handler, so the click gesture can read the current callback
     // without rebinding listeners on every render.
     const seekRef = useRef(onSeek);
+    // Latest scale and band mutators, so the drag gesture can read them from
+    // window listeners without rebinding on every render.
+    const bandToolRef = useRef<{
+        scale: SpectrogramScale;
+        add: (lowHz: number, highHz: number) => void;
+        remove: (lowHz: number, highHz: number) => void;
+    }>({
+        scale,
+        add: onKeepBandAdd,
+        remove: onRemoveBandRange
+    });
 
     // Synced after each render: the refs are only read from event handlers
     // and gesture listeners, which always run after this has updated them.
@@ -188,7 +255,8 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
         trimRef.current = { start: trimStart, end: trimEnd };
         commitRef.current = { start: onTrimStartChange, end: onTrimEndChange, stopPreview: onStopPreview };
         seekRef.current = onSeek;
-    }, [onSeek, onTrimEndChange, onTrimStartChange, onStopPreview, trimEnd, trimStart]);
+        bandToolRef.current = { scale, add: onKeepBandAdd, remove: onRemoveBandRange };
+    }, [onSeek, onTrimEndChange, onTrimStartChange, onStopPreview, onKeepBandAdd, onRemoveBandRange, scale, trimEnd, trimStart]);
 
     // Keyboard nudges are discrete, so they commit straight away.
     const commitTrim = useCallback((handle: TrimHandleName, next: TrimDraft) => {
@@ -302,11 +370,105 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
         commitTrim(handle, clampTrim(handle, nextValue, trimRef.current.start, trimRef.current.end));
     }, [clampTrim, commitTrim, recording.duration]);
 
+    // Drawing a keep band or erasing one: press anywhere on the graphic and
+    // drag vertically. The drag is tracked in display-fraction space so the
+    // frequencies are only resolved on release, which keeps a mid-gesture
+    // resize or scale change from skewing the result. Listeners are bound to
+    // the window (pointer capture can be dropped by a re-render) and moves
+    // are coalesced into one state update per frame, exactly like the
+    // trim-handle drag.
+    const handleBandPointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+        if (!activeBandTool || denoisingBusy) {
+            return;
+        }
+
+        const target = event.target as HTMLElement;
+
+        // Trim handles keep their own gesture, so presses landing on them
+        // never start a band.
+        if (target.closest('[role="slider"]')) {
+            return;
+        }
+
+        const graphic = event.currentTarget;
+        const rect = graphic.getBoundingClientRect();
+
+        if (rect.height === 0) {
+            return;
+        }
+
+        event.preventDefault();
+        graphic.setPointerCapture(event.pointerId);
+
+        const toFraction = (clientY: number) => Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+        const origin = toFraction(event.clientY);
+        let latest = origin;
+        let frame = 0;
+
+        const flush = () => {
+            frame = 0;
+            setDraftBand({ top: Math.min(origin, latest), bottom: Math.max(origin, latest) });
+        };
+
+        const move = (pointerEvent: PointerEvent) => {
+            latest = toFraction(pointerEvent.clientY);
+
+            if (frame === 0) {
+                frame = window.requestAnimationFrame(flush);
+            }
+        };
+
+        // One handler for both pointerup and pointercancel: a cancelled gesture
+        // (or a tap too short to be a band) leaves the keep bands untouched.
+        const finish = (pointerEvent: PointerEvent) => {
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', finish);
+            window.removeEventListener('pointercancel', finish);
+
+            if (frame !== 0) {
+                window.cancelAnimationFrame(frame);
+                frame = 0;
+            }
+
+            setDraftBand(null);
+
+            if (pointerEvent.type === 'pointercancel') {
+                return;
+            }
+
+            const top = Math.min(origin, latest);
+            const bottom = Math.max(origin, latest);
+
+            if (bottom - top < minBandDragFraction) {
+                return;
+            }
+
+            const { scale: currentScale, add, remove } = bandToolRef.current;
+            const highFrequency = currentScale.frequencyAtDisplayFraction(top);
+            const lowFrequency = currentScale.frequencyAtDisplayFraction(bottom);
+
+            if (highFrequency === null || lowFrequency === null) {
+                return;
+            }
+
+            if (activeBandTool === 'draw') {
+                add(Math.min(lowFrequency, highFrequency), Math.max(lowFrequency, highFrequency));
+            } else {
+                remove(Math.min(lowFrequency, highFrequency), Math.max(lowFrequency, highFrequency));
+            }
+        };
+
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', finish);
+        window.addEventListener('pointercancel', finish);
+    }, [activeBandTool, denoisingBusy]);
+
     // Clicking the spectrogram moves the playback cursor (not the trim) to
     // the clicked time and starts or continues the preview from there. Trim
-    // handles keep their own gesture, so clicks landing on them are ignored.
+    // handles keep their own gesture, and while a band tool is active every
+    // press belongs to a drag, so clicking never seeks then.
     const handleSpectrogramClick = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
-        if (denoisingBusy || recording.duration === 0) {
+        if (activeBandTool || denoisingBusy || recording.duration === 0) {
             return;
         }
 
@@ -328,7 +490,33 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
 
         const fraction = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
         seekRef.current(fraction * recording.duration);
-    }, [denoisingBusy, recording.duration]);
+    }, [activeBandTool, denoisingBusy, recording.duration]);
+
+    // One toggle per tool: arming one disarms the other, so the graphic is
+    // never in two band modes at once and the drafts never leak between them.
+    const toggleBandTool = useCallback((tool: BandTool) => {
+        setDraftBand(null);
+        setActiveBandTool((current) => (current === tool ? null : tool));
+    }, []);
+
+    // The intensity button cycles off → 50% → 100% → off. Its icon states
+    // which step is in effect; the pressed action is the next one.
+    const IntensityIcon = denoiseIntensity === 0 ? VolumeOff : denoiseIntensity === 0.5 ? Volume1 : Volume2;
+
+    // Display-fraction geometry for the drawn bands: the top of the graphic is
+    // the highest analysed frequency, so a band's high edge is its smaller
+    // fraction. Bands the scale cannot place (outside the analysed range) are
+    // dropped rather than drawn at a wrong position.
+    const drawnBands = keepBands.flatMap((band) => {
+        const highFraction = scale.displayFractionAtFrequency(band.highHz);
+        const lowFraction = scale.displayFractionAtFrequency(band.lowHz);
+
+        if (highFraction === null || lowFraction === null) {
+            return [];
+        }
+
+        return [{ id: band.id, lowHz: band.lowHz, highHz: band.highHz, top: Math.min(highFraction, lowFraction), bottom: Math.max(highFraction, lowFraction) }];
+    });
 
     return (
         <>
@@ -338,11 +526,47 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                     <span className={styles.recordingHeadingTime}><TimeLabel seconds={recording.duration} /></span>
                 </h2>
                 <div className={styles.spectrogramHeaderMeta}>
+                    <button
+                        type='button'
+                        className={`${styles.iconButton} ${styles.bandToolButton} ${activeBandTool === 'draw' ? styles.bandToolButtonActive : ''}`}
+                        aria-pressed={activeBandTool === 'draw'}
+                        disabled={denoisingBusy}
+                        title='Draw the frequency bands to keep on the spectrogram'
+                        aria-label='Draw the frequency bands to keep on the spectrogram'
+                        onClick={() => toggleBandTool('draw')}
+                    >
+                        <SquareDashedPlus aria-hidden='true' />
+                    </button>
+                    <button
+                        type='button'
+                        className={`${styles.iconButton} ${styles.bandToolButton} ${activeBandTool === 'erase' ? styles.bandToolButtonActive : ''}`}
+                        aria-pressed={activeBandTool === 'erase'}
+                        disabled={denoisingBusy}
+                        title='Draw over existing bands to remove them from the spectrogram'
+                        aria-label='Draw over existing bands to remove them from the spectrogram'
+                        onClick={() => toggleBandTool('erase')}
+                    >
+                        <SquareDashedX aria-hidden='true' />
+                    </button>
+                    <button
+                        type='button'
+                        className={`${styles.iconButton} ${styles.bandToolButton} ${denoiseIntensity > 0 ? styles.bandToolButtonActive : ''}`}
+                        disabled={denoisingBusy}
+                        title={`Noise reduction: ${denoiseIntensityLabel(denoiseIntensity)}. Press to cycle to the next level.`}
+                        aria-label={`Noise reduction: ${denoiseIntensityLabel(denoiseIntensity)}`}
+                        onClick={onCycleDenoiseIntensity}
+                    >
+                        <IntensityIcon aria-hidden='true' />
+                    </button>
                     <span className={styles.frequencyUnit}>{frequencyAxis.unit}</span>
                 </div>
             </div>
             <div className={styles.spectrogramRow}>
-                <div className={styles.spectrogram} onClick={handleSpectrogramClick}>
+                <div
+                    className={`${styles.spectrogram} ${activeBandTool ? styles.spectrogramBandDrawing : ''}`}
+                    onClick={handleSpectrogramClick}
+                    onPointerDown={handleBandPointerDown}
+                >
                     <canvas
                         ref={canvasRef}
                         className={styles.spectrogramCanvas}
@@ -361,6 +585,53 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                     >
                         <span className={styles.clipTimeLabelPill}><TimeLabel seconds={clipSeconds} /></span>
                     </div>
+                    {/* The regions outside the keep bands are dimmed whenever
+                        a band tool is armed (so a drag reads as "keep this,
+                        drop that") or noise reduction is on (so the retained
+                        strips stay normal colour while the rest matches the
+                        intensity: half-strength at 50%, full at 100%). */}
+                    {displayGaps(drawnBands).map((gap, index) => (
+                        <div
+                            key={`gap-${index}`}
+                            className={`${styles.bandDimMask} ${denoiseIntensity === 0.5 ? styles.bandDimMaskPartial : ''} ${denoiseIntensity === 1 ? styles.bandDimMaskFull : ''}`}
+                            style={{
+                                top: `${gap.top * 100}%`,
+                                height: `${(gap.bottom - gap.top) * 100}%`,
+                                // Masked only when a band tool is armed or noise
+                                // reduction is on — at intensity 0 with no tool
+                                // the spectrogram stays exactly as recorded.
+                                opacity: activeBandTool || denoiseIntensity > 0 ? 1 : 0
+                            }}
+                            aria-hidden='true'
+                        />
+                    ))}
+                    {/* One overlay per drawn band, spanning the full width: the
+                        band is a frequency range, so time stays governed by the
+                        trim handles alone. Bands are inert overlays — removed
+                        by drawing over them with the erase tool. */}
+                    {drawnBands.map((band) => {
+                        const heightPercent = (band.bottom - band.top) * 100;
+
+                        return (
+                            <div
+                                key={band.id}
+                                className={styles.keepBand}
+                                style={{ top: `${band.top * 100}%`, height: `${heightPercent}%` }}
+                                aria-hidden='true'
+                            >
+                                {heightPercent >= keepBandLabelMinFraction * 100 && (
+                                    <span className={styles.keepBandLabel}>{formatKeepBandLabel(band.lowHz, band.highHz)}</span>
+                                )}
+                            </div>
+                        );
+                    })}
+                    {draftBand && (
+                        <div
+                            className={`${styles.keepBand} ${styles.keepBandDraft} ${activeBandTool === 'erase' ? styles.keepBandDraftErasing : ''}`}
+                            style={{ top: `${draftBand.top * 100}%`, height: `${(draftBand.bottom - draftBand.top) * 100}%` }}
+                            aria-hidden='true'
+                        />
+                    )}
                     <div
                         className={`${styles.trimHandle} ${styles.trimHandleStart}`}
                         style={{ left: `${startPercent}%` }}

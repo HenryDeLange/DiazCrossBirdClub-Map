@@ -1,20 +1,15 @@
-import { Download, Eraser, File, Mic, Pause, Play, Volume2 } from 'lucide-react';
+import { Download, File, Mic, Pause, Play, Volume2 } from 'lucide-react';
 import { memo, useState } from 'react';
-import { denoisePresets, gainStepPercent, maxGainPercent, narrowBands } from './audioUtils';
-import type { DenoisePresetName } from './audioTypes';
+import { gainStepPercent, maxGainPercent } from './audioUtils';
 import styles from './AudioPage.module.css';
 
 type ClipControlsProps = {
     gainPercent: number;
-    denoisePreset: DenoisePresetName;
-    blockedBandIds: string[];
     denoisingBusy: boolean;
     isPlaying: boolean;
     saved: boolean;
     fileName: string;
     onGainChange: (value: number) => void;
-    onDenoisePresetChange: (preset: DenoisePresetName) => void;
-    onBlockedBandToggle: (id: string) => void;
     onPlayToggle: () => void;
     onSave: () => void;
     onRerecord: () => void;
@@ -25,15 +20,11 @@ const defaultGainPercent = 100;
 
 export const ClipControls = memo(function ClipControls({
     gainPercent,
-    denoisePreset,
-    blockedBandIds,
     denoisingBusy,
     isPlaying,
     saved,
     fileName,
     onGainChange,
-    onDenoisePresetChange,
-    onBlockedBandToggle,
     onPlayToggle,
     onSave,
     onRerecord
@@ -87,47 +78,6 @@ export const ClipControls = memo(function ClipControls({
                     onBlur={commitDraftGain}
                 />
                 <span className={styles.controlValue}>{committedGain}%</span>
-            </div>
-
-            <div className={styles.sliderField}>
-                <Eraser className={styles.controlIcon} aria-hidden='true' />
-                <div className={styles.controlBody}>
-                    <span className={styles.controlLabel}>Noise reduction</span>
-                    <div className={styles.toggleTabs} role='group' aria-label='Noise reduction strength'>
-                        {denoisePresets.map((preset) => (
-                            <button
-                                key={preset.value}
-                                type='button'
-                                className={`${styles.toggleTab} ${denoisePreset === preset.value ? styles.toggleTabActive : ''}`}
-                                aria-pressed={denoisePreset === preset.value}
-                                disabled={denoisingBusy}
-                                onClick={() => onDenoisePresetChange(preset.value)}
-                            >
-                                {preset.label}
-                            </button>
-                        ))}
-                    </div>
-                    {denoisePreset !== 'off' && (
-                        <div className={styles.toggleTabs} role='group' aria-label='Blocked frequency bands'>
-                            {narrowBands.map((band) => {
-                                const blocked = blockedBandIds.includes(band.id);
-
-                                return (
-                                    <button
-                                        key={band.id}
-                                        type='button'
-                                        className={`${styles.toggleTab} ${styles.toggleChip} ${blocked ? styles.toggleTabActive : ''}`}
-                                        aria-pressed={blocked}
-                                        disabled={denoisingBusy}
-                                        onClick={() => onBlockedBandToggle(band.id)}
-                                    >
-                                        {band.label}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                    )}
-                </div>
             </div>
 
             <div className={styles.fileNameLine}>

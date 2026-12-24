@@ -1,4 +1,4 @@
-import { spectrogramFrequencyBounds, spectrogramFrequencyTopFraction } from './audioProcessing';
+import { spectrogramFrequencyAtTopFraction, spectrogramFrequencyBounds, spectrogramFrequencyTopFraction } from './audioProcessing';
 import type { FrequencyRange } from './audioProcessing';
 
 // The spectrogram's frequency axis is the log layout of the analysed range
@@ -7,8 +7,10 @@ import type { FrequencyRange } from './audioProcessing';
 // largest share of the display height while the sub-kHz rumble and the
 // 10-24 kHz extremes stay visible but compressed. The warp is a smooth
 // piecewise-linear curve through fixed control points (no hard cut-offs), and
-// it is not adjustable. The narrow mode's blocked ranges crop out of the
-// display on top of it.
+// it is not adjustable. The analysed range is always shown in full — the
+// noise reduction keeps drawn frequency bands audible instead of cropping the
+// display — so a blocked range never removes ticks from the scale; the
+// segment machinery below stays for the scale's public API and future needs.
 
 // Control points of the warp: a frequency and the display fraction it should
 // sit at, where 0 is the top edge and 1 the bottom edge. Together with the
@@ -55,6 +57,10 @@ export type SpectrogramScale = {
     // Displayed position (0 = top, 1 = bottom) of a kept frequency, or null
     // when the frequency falls inside a blocked range.
     displayFractionAtFrequency: (hertz: number) => number | null;
+    // Inverse of the full display mapping: frequency under a displayed 0..1
+    // position. Used by the band-drawing gesture to turn a drag on the graphic
+    // back into frequencies.
+    frequencyAtDisplayFraction: (displayFraction: number) => number;
     // Inverse of the warp: unwarped display position for a displayed one, used
     // to resample the source rows onto the warped layout.
     unwarp: (displayFraction: number) => number;
@@ -237,11 +243,35 @@ export function buildSpectrogramScale(sampleRate: number, blocked: FrequencyRang
         return null;
     };
 
+    // Inverse of the whole display pipeline: a displayed 0..1 position is
+    // unwarped into log-row space, then mapped back to the frequency whose log
+    // row sits at that position.
+    const frequencyAtDisplayFraction = (displayFraction: number): number => {
+        const u = unwarp(displayFraction);
+        let uCursor = 0;
+
+        for (const segment of built.segments) {
+            if (u <= uCursor + segment.uWidth) {
+                const position = segment.uWidth > 0 ? (u - uCursor) / segment.uWidth : 0;
+                const x = segment.logWidth > 0
+                    ? segment.xHigh + Math.max(0, Math.min(1, position)) * segment.logWidth
+                    : segment.xHigh;
+
+                return spectrogramFrequencyAtTopFraction(x, sampleRate);
+            }
+
+            uCursor += segment.uWidth;
+        }
+
+        return built.bottomHz;
+    };
+
     return {
         topHz: built.topHz,
         bottomHz: built.bottomHz,
         segments: built.segments,
         displayFractionAtFrequency,
+        frequencyAtDisplayFraction,
         unwarp
     };
 }
