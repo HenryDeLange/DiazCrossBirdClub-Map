@@ -135,10 +135,12 @@ export function applyGainInPlace(buffer: AudioBuffer, gain: number): void {
     applyGainToChannels(Array.from({ length: buffer.numberOfChannels }, (_, index) => buffer.getChannelData(index)), gain);
 }
 
-// Light broadband noise reduction (wind hiss, traffic rumble) via STFT
-// spectral gating: a Wiener-style gain derived from a per-bin noise floor,
-// smoothed over neighbours and time so it does not sound chopped up.
-// Runs on plain sample arrays so it can also run inside the denoise worker.
+// Noise reduction for the bird calls this app records. The point is to pull the
+// background out - wind buffeting, traffic rumble, and the general broadband
+// hiss picked up when a mic is held outdoors - so the call itself stands out
+// when it is played back or downloaded. It blocks whole frequency bands (see
+// bandRejectFilterChannels below) and runs on plain sample arrays so it can
+// also run inside the denoise worker.
 const DENOISE_FFT_SIZE = 1024;
 
 const denoiseHann = (() => {
@@ -153,114 +155,133 @@ const denoiseHann = (() => {
 
 export type DenoiseProgress = (phase: 'estimate' | 'filter', progress: number) => void;
 
-export function denoiseSamples(channels: Float32Array[], intensity: number, onProgress?: DenoiseProgress): Float32Array[] {
-    const strength = Math.max(0, Math.min(1, intensity));
-    if (strength <= 0 || channels.length === 0 || channels[0].length < DENOISE_FFT_SIZE) {
+// Raised-cosine membership of each bin in the blocked ranges, composed by
+// multiplication so neighbouring ranges merge into one smooth block. The
+// transition width keeps the stop-band edges from ringing.
+function buildBandRejectGain(sampleRate: number, size: number, blocked: FrequencyRange[]): Float32Array {
+    const bins = size / 2 + 1;
+    const binHz = sampleRate / size;
+    const nyquistBin = bins - 1;
+    const gain = new Float32Array(bins);
+
+    gain.fill(1);
+
+    for (const range of blocked) {
+        const lowHz = Math.max(0, Math.min(range.lowHz, range.highHz));
+        const highHz = Math.min((size * binHz) / 2, Math.max(range.lowHz, range.highHz));
+
+        if (highHz <= lowHz) {
+            continue;
+        }
+
+        const loBin = Math.max(0, Math.floor(lowHz / binHz));
+        const hiBin = Math.min(nyquistBin, Math.ceil(highHz / binHz));
+        const transition = Math.max(4, Math.round((hiBin - loBin) * 0.1));
+
+        for (let bin = Math.max(0, loBin - transition); bin <= Math.min(nyquistBin, hiBin + transition); bin += 1) {
+            let contribution = 0;
+
+            if (bin < loBin) {
+                const x = (bin - (loBin - transition)) / transition;
+                contribution = 0.5 * (1 + Math.cos(Math.PI * x));
+            } else if (bin > hiBin) {
+                const x = (bin - hiBin) / transition;
+                contribution = 0.5 * (1 - Math.cos(Math.PI * x));
+            }
+
+            gain[bin] *= contribution;
+        }
+    }
+
+    return gain;
+}
+
+// Narrow denoise mode: the user picks frequency bands to block, and everything
+// inside them is removed while the rest passes through untouched. The adaptive
+// spectral gating above can distort a call it mistakes for noise; a static
+// band-reject leaves whatever the user did not block exactly as recorded.
+//
+// Implemented as STFT band-reject: sqrt-Hann analysis and synthesis windows at
+// 75% overlap (their product is Hann squared, which overlap-adds to a constant
+// 1.5, matching the inverse transform's size scaling), a per-bin gain curve of
+// zeros inside the blocked ranges, and overlap-add resynthesis. A full window
+// of zero padding on each side keeps the clip edges from fading. `mix`
+// crossfades the result with the raw input so the preset strengths still carry
+// meaning in this mode.
+export function bandRejectFilterChannels(
+    channels: Float32Array[],
+    sampleRate: number,
+    blocked: FrequencyRange[],
+    mix: number,
+    onProgress?: DenoiseProgress
+): Float32Array<ArrayBufferLike>[] {
+    const amount = Math.max(0, Math.min(1, mix));
+
+    if (amount <= 0 || blocked.length === 0 || channels.length === 0) {
         return channels;
     }
 
-    const sampleLength = channels[0].length;
     const size = DENOISE_FFT_SIZE;
     const hop = size / 4;
-    const bins = size / 2 + 1;
-    const frameCount = Math.ceil(sampleLength / hop);
-    // Hann analysis + Hann synthesis at 75% overlap sums to a constant 1.5.
+    const gain = buildBandRejectGain(sampleRate, size, blocked);
+    const analysisWindow = new Float32Array(size);
+
+    for (let index = 0; index < size; index += 1) {
+        analysisWindow[index] = Math.sqrt(denoiseHann[index]);
+    }
+
     const synthesisScale = 1 / (size * 1.5);
+    const sampleLength = channels[0].length;
+    const pad = size;
+    const paddedLength = sampleLength + 2 * pad;
+    const frameCount = Math.floor((paddedLength - size) / hop) + 1;
     const real = new Float32Array(size);
     const imag = new Float32Array(size);
-    const power = new Float32Array(bins);
-    const gain = new Float32Array(bins);
-    const noiseFloor = new Float32Array(bins);
+    const halfSize = size / 2;
     const results: Float32Array[] = [];
 
-    for (let channel = 0; channel < channels.length; channel += 1) {
-        const input = channels[channel];
+    for (const input of channels) {
+        const padded = new Float32Array(paddedLength);
+        padded.set(input, pad);
+        const filtered = new Float32Array(paddedLength);
+
+        for (let frame = 0; frame < frameCount; frame += 1) {
+            const start = frame * hop;
+
+            real.fill(0);
+            imag.fill(0);
+
+            for (let index = 0; index < size; index += 1) {
+                real[index] = padded[start + index] * analysisWindow[index];
+            }
+
+            fftInPlace(real, imag);
+
+            for (let bin = 0; bin < size; bin += 1) {
+                const magnitudeBin = bin <= halfSize ? bin : size - bin;
+                const binGain = gain[magnitudeBin];
+                real[bin] *= binGain;
+                imag[bin] *= binGain;
+            }
+
+            fftInPlace(real, imag);
+
+            for (let index = 0; index < size; index += 1) {
+                filtered[start + index] += real[index] * analysisWindow[index] * synthesisScale;
+            }
+        }
+
         const output = new Float32Array(sampleLength);
 
-        // Pass 1: per-bin minimum power across the clip estimates the noise floor.
-        noiseFloor.fill(Number.POSITIVE_INFINITY);
-
-        for (let frame = 0; frame < frameCount; frame += 1) {
-            const start = frame * hop;
-
-            for (let index = 0; index < size; index += 1) {
-                const sampleIndex = start + index;
-                real[index] = sampleIndex < sampleLength ? input[sampleIndex] * denoiseHann[index] : 0;
-                imag[index] = 0;
-            }
-
-            fftInPlace(real, imag);
-
-            for (let bin = 0; bin < bins; bin += 1) {
-                const value = real[bin] * real[bin] + imag[bin] * imag[bin];
-                if (value < noiseFloor[bin]) {
-                    noiseFloor[bin] = value;
-                }
-            }
-
-            if (onProgress && frame % 8 === 7) {
-                onProgress('estimate', frame / frameCount);
-            }
-        }
-
-        for (let bin = 0; bin < bins; bin += 1) {
-            if (!Number.isFinite(noiseFloor[bin]) || noiseFloor[bin] <= 0) {
-                noiseFloor[bin] = 1e-12;
-            }
-        }
-
-        // Pass 2: Wiener gain per frame with light temporal smoothing.
-        gain.fill(1);
-
-        for (let frame = 0; frame < frameCount; frame += 1) {
-            const start = frame * hop;
-
-            for (let index = 0; index < size; index += 1) {
-                const sampleIndex = start + index;
-                real[index] = sampleIndex < sampleLength ? input[sampleIndex] * denoiseHann[index] : 0;
-                imag[index] = 0;
-            }
-
-            fftInPlace(real, imag);
-
-            for (let bin = 0; bin < bins; bin += 1) {
-                power[bin] = real[bin] * real[bin] + imag[bin] * imag[bin];
-            }
-
-            for (let bin = 0; bin < bins; bin += 1) {
-                // Average power and noise over neighbouring bins to keep the gain smooth.
-                const previous = Math.max(0, bin - 1);
-                const next = Math.min(bins - 1, bin + 1);
-                const smoothedPower = (power[previous] + power[bin] + power[next]) / 3;
-                const smoothedNoise = (noiseFloor[previous] + noiseFloor[bin] + noiseFloor[next]) / 3;
-                let binGain = smoothedPower / (smoothedPower + 2.5 * smoothedNoise);
-                binGain = Math.max(binGain, 0.05);
-                // Blend with the previous frame, then with the dry signal.
-                binGain = 0.6 * binGain + 0.4 * gain[bin];
-                gain[bin] = 1 - strength * (1 - binGain);
-            }
-
-            // Rebuild the hermitian spectrum and overlap-add the filtered frame.
-            for (let bin = 1; bin < size / 2; bin += 1) {
-                imag[bin] = -imag[bin];
-                imag[size - bin] = -imag[size - bin];
-            }
-
-            fftInPlace(real, imag);
-
-            for (let index = 0; index < size; index += 1) {
-                const sampleIndex = start + index;
-                if (sampleIndex < sampleLength) {
-                    output[sampleIndex] += real[index] * denoiseHann[index] * synthesisScale;
-                }
-            }
-
-            if (onProgress && frame % 8 === 7) {
-                onProgress('filter', frame / frameCount);
-            }
+        for (let index = 0; index < sampleLength; index += 1) {
+            output[index] = (1 - amount) * input[index] + amount * filtered[pad + index];
         }
 
         results.push(output);
+
+        if (onProgress) {
+            onProgress('filter', 1);
+        }
     }
 
     return results;
@@ -268,9 +289,61 @@ export function denoiseSamples(channels: Float32Array[], intensity: number, onPr
 
 export type Spectrogram = { columns: number; rows: number; max: number; data: Float32Array };
 
+// Frequencies a rendered spectrogram covers, in hertz. `minHz` is the lowest
+// analysed bin and `maxHz` sits just below Nyquist.
+export type SpectrogramFrequencyBounds = { minHz: number; maxHz: number };
+
+// A frequency range in hertz, used to mark bands the narrow denoise mode
+// should block from the audio.
+export type FrequencyRange = { lowHz: number; highHz: number };
+
 const FFT_SIZE = 2048;
-const SPECTROGRAM_ROWS = 160;
+// Rows are spaced logarithmically across the analysed range. More rows cost
+// memory (columns * rows * 4 bytes per spectrogram) but keep a zoomed band
+// sharp: at 224 rows a bird-focused band is drawn from roughly 110 of them
+// rather than stretching about 80.
+const SPECTROGRAM_ROWS = 224;
 const MIN_FREQUENCY = 40;
+
+// Column count used for every UI spectrogram (full recording and clip preview).
+export const SPECTROGRAM_COLUMNS = 960;
+
+// Width of a single analysis bin, shared with the frequency-scale labels so
+// they always match the rendered spectrogram.
+export function spectrogramBinHz(sampleRate: number): number {
+    return sampleRate / FFT_SIZE;
+}
+
+// Lowest analysis bin used by the logarithmic row layout; shared with the
+// frequency-scale labels so they always match the rendered spectrogram.
+export function spectrogramMinBin(sampleRate: number): number {
+    const maxBin = FFT_SIZE / 2 - 1;
+    return Math.max(1, Math.min(maxBin, Math.round((MIN_FREQUENCY * FFT_SIZE) / sampleRate)));
+}
+
+// Fractional position of a frequency in the analysed range, from the top edge
+// (0 = highest) to the bottom (1 = lowest), mirroring the logarithmic row
+// mapping. Values outside the range are clamped rather than rejected, because
+// the frequency band can be panned and zoomed past the analysed edges.
+export function spectrogramFrequencyTopFraction(frequencyHz: number, sampleRate: number): number {
+    const minBin = spectrogramMinBin(sampleRate);
+    const maxBin = FFT_SIZE / 2 - 1;
+    const bin = Math.max(minBin, Math.min(maxBin, (frequencyHz * FFT_SIZE) / sampleRate));
+    const exponent = Math.log(bin / minBin) / Math.log(maxBin / minBin);
+
+    return 1 - exponent;
+}
+
+// Frequency bounds the rendered spectrogram covers, derived from the analysis
+// settings so the labels and the zoom limits can never disagree.
+export function spectrogramFrequencyBounds(sampleRate: number): SpectrogramFrequencyBounds {
+    const binHz = spectrogramBinHz(sampleRate);
+
+    return {
+        minHz: spectrogramMinBin(sampleRate) * binHz,
+        maxHz: (FFT_SIZE / 2 - 1) * binHz
+    };
+}
 
 const hannWindow = (() => {
     const window = new Float32Array(FFT_SIZE);
@@ -326,16 +399,15 @@ function fftInPlace(real: Float32Array, imag: Float32Array): void {
     }
 }
 
-export function computeSpectrogram(buffer: AudioBuffer, columnCount: number): Spectrogram {
-    return computeSpectrogramChannels(buffer.getChannelData(0), buffer.sampleRate, columnCount);
-}
-
 export function computeSpectrogramChannels(channel: Float32Array, sampleRate: number, columnCount: number): Spectrogram {
     const columns = Math.max(1, Math.floor(columnCount));
     const rows = SPECTROGRAM_ROWS;
     const maxBin = FFT_SIZE / 2 - 1;
-    const minBin = Math.max(1, Math.min(maxBin, Math.round((MIN_FREQUENCY * FFT_SIZE) / sampleRate)));
+    const minBin = spectrogramMinBin(sampleRate);
     // Row 0 is the top of the display, so it maps to the highest frequency.
+    // The rows cover the whole analysed range; the frequency scale warp is a
+    // resample of these rows at draw time (see spectrogramSourceFractionAtDisplay),
+    // which keeps the colormapped bitmap cache valid at any warp.
     const binRatio = maxBin / minBin;
     const rowBins = new Int32Array(rows);
 

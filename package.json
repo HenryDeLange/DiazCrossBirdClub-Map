@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
+    "dev:https": "vite --host --mode https",
     "pwa-assets:generate": "pwa-assets-generator",
     "license:summary": "npx license-checker@latest --summary --out licenses-summary.txt",
     "license:csv": "npx license-checker@latest --csv --out licenses.csv",

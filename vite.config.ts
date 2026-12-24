@@ -1,5 +1,6 @@
 import babel from '@rolldown/plugin-babel';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
+import { existsSync } from 'node:fs';
 import { copyFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { visualizer } from 'rollup-plugin-visualizer';
@@ -14,6 +15,19 @@ const compression = compressionPlugin as unknown as (options?: Record<string, un
 const ONE_DAY_IN_SECONDS = 60 * 60 * 24;
 const THIRTY_DAYS_IN_SECONDS = ONE_DAY_IN_SECONDS * 30;
 const ONE_HUNDRED_EIGHTY_DAYS_IN_SECONDS = ONE_DAY_IN_SECONDS * 180;
+
+// `npm run dev:https` serves the dev server over HTTPS using locally-trusted certificates from .dev/certs.
+// Falls back to HTTP if they are missing.
+function devHttpsOptions(mode: string): { key: string; cert: string } | undefined {
+    if (mode !== 'https') return undefined;
+    const key = resolve(process.cwd(), '.dev/certs/localhost-key.pem');
+    const cert = resolve(process.cwd(), '.dev/certs/localhost.pem');
+    if (!existsSync(key) || !existsSync(cert)) {
+        console.warn('[dev] HTTPS mode enabled but .dev/certs/localhost-key.pem / localhost.pem not found; starting with HTTP. See .dev/README.md.');
+        return undefined;
+    }
+    return { key, cert };
+}
 
 // GitHub Pages serves 404.html for unknown paths; copying the app shell there lets client-side deep links load.
 function githubPagesSpaFallback(): PluginOption {
@@ -31,15 +45,19 @@ function githubPagesSpaFallback(): PluginOption {
     };
 }
 
-export default defineConfig({
-    define: {
-        VITE_APP_VERSION: JSON.stringify(version)
-    },
-    css: {
-        modules: {
-            localsConvention: 'camelCaseOnly'
-        }
-    },
+export default defineConfig(({ mode }) => {
+    const https = devHttpsOptions(mode);
+
+    return {
+        define: {
+            VITE_APP_VERSION: JSON.stringify(version)
+        },
+        css: {
+            modules: {
+                localsConvention: 'camelCaseOnly'
+            }
+        },
+        server: https ? { https } : {},
     plugins: [
         githubPagesSpaFallback(),
         react(),
@@ -296,10 +314,19 @@ export default defineConfig({
                         {
                             name: 'astra',
                             test: /node_modules[\\/]suncalc/
+                        },
+                        {
+                            name: 'edit',
+                            test: /src[\\/]edit[\\/]/
+                        },
+                        {
+                            name: 'audio',
+                            test: /src[\\/]audio[\\/]/
                         }
                     ]
                 }
             }
         }
     }
-})
+    };
+});

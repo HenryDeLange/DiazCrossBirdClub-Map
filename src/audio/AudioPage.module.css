@@ -42,12 +42,13 @@
     .ghostIconButton:hover { background: var(--button-hover); color: var(--action-color); }
 }
 
+/* Little space at the top (the spectrogram stretches into whatever vertical
+   room there is) and a clear margin below the action buttons so they stay
+   easy to reach, especially on touch screens. */
 .content {
     display: flex;
-    align-items: center;
-    justify-content: center;
     min-height: 0;
-    padding: 1rem;
+    padding: 0.35rem 1rem 2.75rem;
     overflow-y: auto;
 }
 
@@ -59,6 +60,16 @@
     box-sizing: border-box;
     width: 100%;
     max-width: 56rem;
+    /* Auto margins centre the card while there is room and collapse to zero
+       when the content overflows, so nothing is ever clipped off-screen. */
+    margin: auto;
+    /* Fill the viewport height so the spectrogram row can stretch into the
+       space instead of leaving it empty above and below. */
+    min-height: 100%;
+    /* Centres the record/stop placeholder while it is the only content; in
+       editor mode the stretchy spectrogram row absorbs the free space, so
+       this is a no-op there. */
+    justify-content: center;
 }
 
 .metaLine {
@@ -69,16 +80,131 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* The running recording length under the record button, sized up to match
+   the larger button. */
+.recordElapsed {
+    color: var(--page-text);
+    font-size: 1.3rem;
+    font-weight: 650;
+}
+
+/* Header above the spectrogram: the total recording length on the left and
+   the frequency unit on the right, aligned over the axis column. The clip
+   length lives on the spectrogram itself, between the two crop-line badges. */
+.spectrogramHeader {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.recordingHeading {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0;
+    min-width: 0;
+    color: var(--page-text);
+    font-size: 1.15rem;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+}
+
+.recordingHeadingIcon {
+    flex-shrink: 0;
+    width: 1.3rem;
+    height: 1.3rem;
+    color: var(--action-color);
+}
+
+.spectrogramHeaderMeta {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-shrink: 0;
+}
+
+/* Sits over the frequency axis column, which carries the unit for the ticks;
+   centred on the axis width so it reads as the scale's unit. */
+.frequencyUnit {
+    width: 2.1rem;
+    color: var(--drawer-muted);
+    font-size: 0.62rem;
+    font-weight: 600;
+    text-align: center;
+}
+
+/* The muted decimal digit behind every time label (e.g. the `.3` in 0:05.3). */
+.timeFraction {
+    color: var(--drawer-muted);
+}
+
+/* Takes all the vertical room the card has, so the spectrogram stretches to
+   fill the screen instead of leaving dead space above and below it. */
+.spectrogramRow {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: stretch;
+    gap: 0.3rem;
+}
+
 .spectrogram {
     position: relative;
-    height: clamp(9rem, 40vh, 18rem);
+    flex: 1;
+    min-width: 0;
+    min-height: 9rem;
     border: 1px solid var(--control-border);
     border-radius: 0.5rem;
-    background: rgb(8, 6, 20);
+    background: var(--spectrogram-bg);
     overflow: hidden;
+    /* Clicking the graphic starts/continues preview from that position. */
+    cursor: pointer;
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
+}
+
+.frequencyAxis {
+    position: relative;
+    flex-shrink: 0;
+    width: 2.1rem;
+    align-self: stretch;
+    border: 1px solid var(--control-border);
+    border-radius: 0.5rem;
+    background: var(--panel-bg);
+    overflow: hidden;
+}
+
+/* One absolutely positioned row per tick: the mark line sits on the left edge
+   of the axis and the label hugs the right edge, both vertically centred on
+   the tick position. */
+.frequencyTick {
+    position: absolute;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.22rem;
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+
+.frequencyTickMark {
+    flex-shrink: 0;
+    width: 0.35rem;
+    height: 1px;
+    background: color-mix(in srgb, var(--drawer-muted) 60%, transparent);
+}
+
+.frequencyLabel {
+    flex-shrink: 0;
+    padding-right: 0.28rem;
+    color: var(--drawer-muted);
+    font-size: 0.6rem;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 .spectrogramCanvas {
@@ -91,7 +217,7 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    background: rgba(6, 4, 12, 0.66);
+    background: var(--spectrogram-dim);
     pointer-events: none;
 }
 
@@ -111,8 +237,8 @@
     bottom: 0;
     width: 2px;
     transform: translateX(-1px);
-    background: #ffffff;
-    box-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
+    background: var(--action-color);
+    box-shadow: 0 0 4px var(--spectrogram-dim);
 }
 
 .playbackProgressVisible { opacity: 1; }
@@ -135,7 +261,7 @@
     transform: translateX(-50%);
     border-radius: 1px;
     background: var(--action-color);
-    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 0 0 1px var(--spectrogram-dim);
 }
 
 .trimHandleStart::before { transform: translateX(-2px); }
@@ -165,11 +291,10 @@
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    background: rgba(6, 4, 12, 0.55);
+    background: var(--spectrogram-dim);
     backdrop-filter: blur(1.5px);
-    color: #fff;
+    color: var(--page-text);
     font-size: 0.78rem;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
 }
 
 .denoiseSpinner {
@@ -186,21 +311,109 @@
     position: absolute;
     top: 0.4rem;
     padding: 0.1rem 0.35rem;
+    border: 1px solid var(--control-border);
     border-radius: 0.25rem;
-    background: rgba(6, 4, 12, 0.72);
-    color: #fff;
-    font-size: 0.62rem;
+    background: var(--panel-bg);
+    color: var(--page-text);
+    font-size: 0.72rem;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+    /* Decorative label, but it sits inside the handle: keep it pointer-event
+       transparent so drags starting on the badge reach the handle gesture. */
     pointer-events: none;
 }
 
-.trimHandleStart .trimBadge { left: 0.3rem; }
-.trimHandleEnd .trimBadge { right: 0.3rem; }
+.trimBadgeStart { left: 0.3rem; }
+.trimBadgeEnd { right: 0.3rem; }
 
+/* Clip length shown between the two crop-line badges, at badge height. The
+   inner pill carries the same background as the crop badges; the badges paint
+   over it when the selection is too narrow. */
+.clipTimeLabel {
+    position: absolute;
+    top: 0.4rem;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.clipTimeLabelPill {
+    padding: 0.1rem 0.35rem;
+    border: 1px solid var(--control-border);
+    border-radius: 0.25rem;
+    background: var(--panel-bg);
+    color: var(--page-text);
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* Purpose icon at the foot of each trim handle, in a round badge so it reads
+   as a grab point; the whole handle (line, badge, icon) shares the drag and
+   keyboard interaction. */
+.trimIcon {
+    position: absolute;
+    bottom: 0.9rem;
+    box-sizing: content-box;
+    width: 1.15rem;
+    height: 1.15rem;
+    padding: 0.18rem;
+    border: 2px solid var(--action-color);
+    border-radius: 50%;
+    background: var(--panel-bg);
+    color: var(--action-color);
+    /* Interactive grab point: the icon is a child of the handle, so presses
+       here bubble to the handle's drag gesture and never reach the
+       spectrogram's click-to-seek handler. */
+    cursor: ew-resize;
+    touch-action: none;
+}
+
+.trimHandleStart .trimIcon { left: 0.25rem; }
+.trimHandleEnd .trimIcon { right: 0.25rem; }
+
+.controlIcon {
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+    color: var(--drawer-muted);
+}
+
+/* Icon-only control wrapper, used for the volume reset affordance. */
+.iconButton {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    padding: 0.25rem;
+    border: 0;
+    border-radius: 0.35rem;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+.iconButton:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.iconButton:disabled { cursor: default; }
+@media (hover: hover) {
+    .iconButton:not(:disabled):hover { background: var(--button-hover); color: var(--action-color); }
+}
+
+/* No min-width: the value sits right against the slider end instead of
+   leaving a dead gap before it. */
+.controlValue {
+    flex-shrink: 0;
+    color: var(--drawer-muted);
+    font-size: 0.72rem;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+/* One row per setting: icon, control, then its value. */
 .sliderField {
-    display: grid;
-    gap: 0.25rem;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
     box-sizing: border-box;
     width: 100%;
     max-width: 30rem;
@@ -211,6 +424,8 @@
     appearance: none;
     -webkit-appearance: none;
     box-sizing: border-box;
+    flex: 1;
+    min-width: 0;
     width: 100%;
     height: 1.4rem;
     margin: 0;
@@ -260,18 +475,112 @@
     .sliderField input[type='range']:hover { border-color: var(--action-color); }
 }
 
-.sliderLabel {
+/* Labelled control stack: the denoise row holds a label plus the segmented
+   toggle groups, so it needs its own column layout inside the shared row. */
+.controlBody {
     display: flex;
-    justify-content: space-between;
+    flex: 1;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.3rem;
+    min-width: 0;
+}
+
+.controlLabel {
     color: var(--drawer-muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+}
+
+/* Segmented toggle groups for the fixed denoise presets and the blocked-band
+   chips; mirrors the drawer's location type tabs. */
+.toggleTabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 1px solid var(--control-border);
+    border-radius: 0.4rem;
+    background: var(--control-bg);
+    overflow: hidden;
+}
+
+.toggleTab {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 0.38rem 0.5rem;
+    border: 0;
+    border-right: 1px solid var(--control-border);
+    border-radius: 0;
+    background: transparent;
+    color: var(--control-text);
+    font: inherit;
     font-size: 0.7rem;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.toggleTab:last-child { border-right: 0; }
+
+.toggleChip {
+    min-width: 5.2rem;
+    padding-inline: 0.4rem;
+    font-size: 0.62rem;
+    font-weight: 600;
+}
+
+.toggleTabActive {
+    background: color-mix(in srgb, var(--action-color) 30%, var(--control-bg));
+    color: var(--page-text);
+    box-shadow: inset 0 0 0 1px var(--action-color);
+}
+
+.toggleTab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.toggleTab:disabled { opacity: 0.5; cursor: default; }
+@media (hover: hover) {
+    .toggleTab:not(:disabled):hover { background: var(--button-hover); }
+    .toggleTabActive:not(:disabled):hover { background: color-mix(in srgb, var(--action-color) 40%, var(--control-bg)); }
+}
+
+/* File name the download button will use, shown below the last setting so
+   the user knows what gets saved before tapping it. */
+.fileNameLine {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 30rem;
+    margin: 0 auto;
+    color: var(--drawer-muted);
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.fileNameText {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .actions {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 0.9rem;
+    gap: 1.25rem;
+    margin-top: 1.6rem;
 }
 
 .actionButton {
@@ -323,17 +632,17 @@
     align-items: center;
     justify-content: center;
     box-sizing: border-box;
-    width: 5rem;
-    height: 5rem;
+    width: 7rem;
+    height: 7rem;
     margin: 1.5rem auto 0;
     padding: 0;
-    border: 2px solid var(--action-color);
+    border: 3px solid var(--action-color);
     border-radius: 50%;
     background: var(--control-bg);
     color: var(--action-color);
     cursor: pointer;
 }
-.roundButton svg { width: 2rem; height: 2rem; }
+.roundButton svg { width: 3rem; height: 3rem; }
 .roundButton:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
 .roundButton:disabled { opacity: 0.5; cursor: not-allowed; }
 @media (hover: hover) {
@@ -456,7 +765,6 @@
 }
 
 @media (max-width: 480px) {
-    .content { padding: 0.75rem; }
+    .content { padding: 0.35rem 0.75rem 2.75rem; }
     .card { gap: 0.6rem; }
-    .spectrogram { height: 10rem; }
 }

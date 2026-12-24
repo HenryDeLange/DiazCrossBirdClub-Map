@@ -1,5 +1,14 @@
 import DenoiseWorker from './denoiseWorker?worker';
-import { clampChannelsToUnit, computeSpectrogramChannels, createPcmBuffer, denoiseSamples, type DenoiseProgress, type Spectrogram } from './audioProcessing';
+import {
+    applyGainToChannels,
+    bandRejectFilterChannels,
+    clampChannelsToUnit,
+    computeSpectrogramChannels,
+    createPcmBuffer,
+    type DenoiseProgress,
+    type FrequencyRange,
+    type Spectrogram
+} from './audioProcessing';
 
 export type DenoiseJobResult = {
     buffer: AudioBuffer;
@@ -10,6 +19,7 @@ export type DenoiseJobRequest = {
     channels: Float32Array[];
     sampleRate: number;
     intensity: number;
+    blockedBands: FrequencyRange[];
     spectrogramColumns: number;
 };
 
@@ -20,6 +30,17 @@ export class DenoiseCancelledError extends Error {
         this.name = 'DenoiseCancelledError';
     }
 }
+
+export type ClipSpectrogramRequest = {
+    channel: Float32Array;
+    sampleRate: number;
+    gain: number;
+    columns: number;
+};
+
+export type ClipSpectrogramResult = {
+    spectrogram: Spectrogram;
+};
 
 type WorkerProgressMessage = {
     type: 'progress';
@@ -42,8 +63,15 @@ type ActiveJob = {
     reject: (reason: unknown) => void;
 };
 
+type ActiveClipJob = {
+    requestId: number;
+    resolve: (result: ClipSpectrogramResult) => void;
+    reject: (reason: unknown) => void;
+};
+
 let worker: Worker | null = null;
-let active: ActiveJob | null = null;
+let activeDenoise: ActiveJob | null = null;
+let activeClip: ActiveClipJob | null = null;
 let activeRequestId = 1;
 
 function getWorker(): Worker | null {
@@ -65,21 +93,30 @@ function getWorker(): Worker | null {
 function handleMessage(event: MessageEvent<WorkerProgressMessage | WorkerResultMessage>): void {
     const message = event.data;
 
-    if (!active || message.requestId !== active.requestId) {
-        return;
-    }
-
-    const job = active;
-
     if (message.type === 'progress') {
-        for (const { phase, progress } of message.phases) {
-            job.onProgress?.(phase, progress);
+        if (activeDenoise && message.requestId === activeDenoise.requestId) {
+            for (const { phase, progress } of message.phases) {
+                activeDenoise.onProgress?.(phase, progress);
+            }
         }
 
         return;
     }
 
-    active = null;
+    if (activeClip && message.requestId === activeClip.requestId) {
+        const clipJob = activeClip;
+        activeClip = null;
+        clipJob.resolve({ spectrogram: message.spectrogram });
+        return;
+    }
+
+    if (!activeDenoise || message.requestId !== activeDenoise.requestId) {
+        return;
+    }
+
+    const job = activeDenoise;
+
+    activeDenoise = null;
     job.resolve({
         buffer: createPcmBuffer(message.channels.map((channel) => channel.slice(0)), job.sampleRate),
         spectrogram: message.spectrogram
@@ -88,7 +125,14 @@ function handleMessage(event: MessageEvent<WorkerProgressMessage | WorkerResultM
 
 function runOnMainThread(request: DenoiseJobRequest, onProgress?: DenoiseProgress): DenoiseJobResult {
     const channels = request.channels.map((channel) => channel.slice(0));
-    const denoised = request.intensity > 0 ? denoiseSamples(channels, request.intensity, onProgress) : channels;
+    // `slice` widens the generic buffer type in recent TS; the arrays here are
+    // always plain-heap, so narrow it back for the denoise helpers.
+    let denoised: Float32Array[] = channels;
+
+    if (request.intensity > 0) {
+        denoised = bandRejectFilterChannels(channels, request.sampleRate, request.blockedBands, request.intensity, onProgress);
+    }
+
     clampChannelsToUnit(denoised); // overlap-add synthesis can overshoot slightly
 
     return {
@@ -101,9 +145,9 @@ function runOnMainThread(request: DenoiseJobRequest, onProgress?: DenoiseProgres
 // settings are ever fully computed. Rejections with DenoiseCancelledError
 // from the caller's point of view mean "another request took over".
 export function runDenoiseJob(request: DenoiseJobRequest, onProgress?: DenoiseProgress): Promise<DenoiseJobResult> {
-    if (active) {
-        const superseded = active;
-        active = null;
+    if (activeDenoise) {
+        const superseded = activeDenoise;
+        activeDenoise = null;
         superseded.reject(new DenoiseCancelledError());
     }
 
@@ -124,13 +168,19 @@ export function runDenoiseJob(request: DenoiseJobRequest, onProgress?: DenoisePr
     return new Promise<DenoiseJobResult>((resolve, reject) => {
         job.resolve = resolve;
         job.reject = reject;
-        active = job;
+        activeDenoise = job;
         workerInstance.onmessage = handleMessage;
 
         workerInstance.onerror = () => {
-            if (active === job) {
-                active = null;
+            if (activeDenoise === job) {
+                activeDenoise = null;
                 reject(new Error('The denoise worker failed.'));
+            }
+
+            if (activeClip) {
+                const failedClip = activeClip;
+                activeClip = null;
+                failedClip.reject(new Error('The denoise worker failed.'));
             }
         };
 
@@ -138,6 +188,61 @@ export function runDenoiseJob(request: DenoiseJobRequest, onProgress?: DenoisePr
         workerInstance.postMessage(
             { ...request, type: 'denoise', requestId: job.requestId },
             request.channels.map((channel) => channel.buffer as ArrayBuffer)
+        );
+    });
+}
+
+// Clip-view resampling runs in the same worker as denoising, so the FFT never
+// blocks the UI. A newer clip request supersedes the previous one, and the
+// transferred channel array is never read again on the main thread.
+export function runClipSpectrogramJob(request: ClipSpectrogramRequest): Promise<ClipSpectrogramResult> {
+    if (activeClip) {
+        const superseded = activeClip;
+        activeClip = null;
+        superseded.reject(new DenoiseCancelledError());
+    }
+
+    const workerInstance = getWorker();
+
+    if (!workerInstance) {
+        const channel = request.channel.slice(0);
+
+        if (request.gain !== 1) {
+            applyGainToChannels([channel], request.gain);
+        }
+
+        return Promise.resolve({ spectrogram: computeSpectrogramChannels(channel, request.sampleRate, request.columns) });
+    }
+
+    const job: ActiveClipJob = {
+        requestId: activeRequestId++,
+        resolve: () => { },
+        reject: () => { }
+    };
+
+    return new Promise<ClipSpectrogramResult>((resolve, reject) => {
+        job.resolve = resolve;
+        job.reject = reject;
+        activeClip = job;
+        workerInstance.onmessage = handleMessage;
+
+        workerInstance.onerror = () => {
+            if (activeClip === job) {
+                activeClip = null;
+                reject(new Error('The denoise worker failed.'));
+            }
+        };
+
+        workerInstance.postMessage(
+            {
+                type: 'clip',
+                requestId: job.requestId,
+                channel: request.channel,
+                sampleRate: request.sampleRate,
+                gain: request.gain,
+                columns: request.columns
+            },
+            [request.channel.buffer as ArrayBuffer]
         );
     });
 }

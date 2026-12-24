@@ -26,3 +26,5 @@ dist-ssr
 # Project files
 /dev-dist
 /stats.html
+.dev/certs/*
+!.dev/certs/.gitkeep
