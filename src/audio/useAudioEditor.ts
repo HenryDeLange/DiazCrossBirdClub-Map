@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { applyGainInPlace, createPcmBuffer, encodeWavBuffer, SPECTROGRAM_COLUMNS, sliceChannels, type Spectrogram } from './audioProcessing';
 import { DenoiseCancelledError, runClipSpectrogramJob, runDenoiseJob, type DenoiseJobRequest, type DenoiseJobResult } from './denoiseWorkerClient';
-import { blockedRangesOutsideKeepBands, buildFrequencyAxis, clamp, clipFileName, denoiseCacheKey, denoiseIntensityNext, mergeKeepBands, subtractRangesFromKeepBands } from './audioUtils';
+import { blockedRangesOutsideKeepBands, buildBandScaleLabels, buildFrequencyAxis, clamp, clipFileName, denoiseCacheKey, denoiseIntensityNext, mergeKeepBands, subtractRangesFromKeepBands } from './audioUtils';
 import { buildSpectrogramScale } from './spectrogramScale';
 import type { SpectrogramScale } from './spectrogramScale';
 import type { ClipView, DenoiseIntensity, FrequencyAxis, KeepBand, Recording } from './audioTypes';
@@ -82,10 +82,10 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
     // Clip-time position the preview should start (or continue) from when the
     // user clicks the spectrogram; consumed by the next playback start.
     const pendingSeekRef = useRef<number | null>(null);
-    // Frequency bands the user drew on the spectrogram to keep. Kept as state
-    // even at intensity 0 so drawing before picking a strength sticks when
-    // they do. Bands are merged on draw and cut on erase, so the worker's
-    // blocked ranges never double-attenuate a shared edge.
+    // Frequency bands the user drew on the spectrogram to keep; adding the
+    // first one while the mute is off switches the intensity to half (see
+    // addKeepBand below). Bands are merged on draw and cut on erase, so the
+    // worker's blocked ranges never double-attenuate a shared edge.
     const [keepBands, setKeepBands] = useState<KeepBand[]>([]);
     const clipSeconds = trimEnd - trimStart;
     const sampleRate = recording.buffer.sampleRate;
@@ -107,11 +107,13 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
     );
 
     // Labelled frequency scale beside the spectrogram; ticks follow the same
-    // scale the rows are drawn through.
-    const frequencyAxis = useMemo(
-        () => buildFrequencyAxis(scale, sampleRate),
-        [sampleRate, scale]
-    );
+    // scale the rows are drawn through, and the drawn keep bands' stop/start
+    // edges are labelled on the same column.
+    const frequencyAxis = useMemo(() => {
+        const axis = buildFrequencyAxis(scale, sampleRate);
+
+        return { ...axis, bandLabels: buildBandScaleLabels(scale, keepBands) };
+    }, [keepBands, sampleRate, scale]);
 
     const stopPreview = useCallback(() => {
         previewAudioRef.current?.pause();
@@ -131,12 +133,19 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
     }, [stopPreview]);
 
     // Both mutate the keep-band set mid-edit, so an in-flight preview of the
-    // old selection is stopped first. Draws merge into any band they touch;
-    // a released erase only stops the preview when it actually cut something.
+    // old selection is stopped first. Draws merge into any band they touch.
+    // Adding the first band while the mute is off switches it on at half so
+    // the selection is audible immediately; cycling the button from there
+    // goes full → off → half. An explicit strength set before the draw stays.
     const addKeepBand = useCallback((lowHz: number, highHz: number) => {
         stopPreview();
+        const firstBand = keepBands.length === 0;
         setKeepBands((current) => mergeKeepBands(current, lowHz, highHz));
-    }, [stopPreview]);
+
+        if (firstBand && denoiseIntensity === 0) {
+            setDenoiseIntensity(0.5);
+        }
+    }, [denoiseIntensity, keepBands, stopPreview]);
 
     const removeBandRange = useCallback((lowHz: number, highHz: number) => {
         stopPreview();

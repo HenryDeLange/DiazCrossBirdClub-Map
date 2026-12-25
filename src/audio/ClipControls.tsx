@@ -1,4 +1,4 @@
-import { Download, File, Mic, Pause, Play, Volume2 } from 'lucide-react';
+import { Download, Mic, Pause, Play, Volume2 } from 'lucide-react';
 import { memo, useState } from 'react';
 import { gainStepPercent, maxGainPercent } from './audioUtils';
 import styles from './AudioPage.module.css';
@@ -8,7 +8,6 @@ type ClipControlsProps = {
     denoisingBusy: boolean;
     isPlaying: boolean;
     saved: boolean;
-    fileName: string;
     onGainChange: (value: number) => void;
     onPlayToggle: () => void;
     onSave: () => void;
@@ -23,7 +22,6 @@ export const ClipControls = memo(function ClipControls({
     denoisingBusy,
     isPlaying,
     saved,
-    fileName,
     onGainChange,
     onPlayToggle,
     onSave,
@@ -78,11 +76,6 @@ export const ClipControls = memo(function ClipControls({
                     onBlur={commitDraftGain}
                 />
                 <span className={styles.controlValue}>{committedGain}%</span>
-            </div>
-
-            <div className={styles.fileNameLine}>
-                <File className={styles.controlIcon} aria-hidden='true' />
-                <span className={styles.fileNameText}>{fileName}</span>
             </div>
 
             <div className={styles.actions}>

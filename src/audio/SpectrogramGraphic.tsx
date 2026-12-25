@@ -1,9 +1,9 @@
-import { AudioLines, Loader, SkipBack, SkipForward, SquareDashedPlus, SquareDashedX, Volume1, Volume2, VolumeOff } from 'lucide-react';
+import { AudioLines, ListMusic, ListXCorner, Loader, SkipBack, SkipForward, SquareCheckBig, SquareDashedPlus, SquareDashedX, TextAlignJustifyStart } from 'lucide-react';
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { useTheme } from '../theme/useTheme';
 import { drawSpectrogram, type SpectrogramClip } from './spectrogramCanvas';
 import type { SpectrogramThemeName } from './spectrogramCanvasTheme';
-import { denoiseIntensityLabel, formatKeepBandLabel, formatTimestamp, keyboardLargeNudgeSeconds, keyboardNudgeSeconds, minClipSeconds, splitTimestamp } from './audioUtils';
+import { denoiseIntensityLabel, formatTimestamp, keyboardLargeNudgeSeconds, keyboardNudgeSeconds, minClipSeconds, splitTimestamp } from './audioUtils';
 import type { SpectrogramScale } from './spectrogramScale';
 import type { ClipView, DenoiseIntensity, FrequencyAxis, KeepBand, Recording, TrimHandleName } from './audioTypes';
 import styles from './AudioPage.module.css';
@@ -18,9 +18,13 @@ type BandTool = 'draw' | 'erase' | null;
 // Smallest vertical drag (as a share of the graphic height) that still counts
 // as a drawn band or erase; shorter drags are mistaps and are discarded.
 const minBandDragFraction = 0.015;
-// Bands shorter than this share of the graphic height draw without their
-// frequency label, which would not fit inside them.
-const keepBandLabelMinFraction = 0.045;
+
+// Crop width (as a share of the recording) below which the clip length no
+// longer fits beside the two crop badges: it wraps onto a second row below
+// them, and below a second threshold the badge order is start, clip length,
+// then stop instead.
+const clipLengthWrapFraction = 0.22;
+const clipLengthRowWrapFraction = 0.13;
 
 // Display-fraction gaps between the drawn bands (0 = top, 1 = bottom): the
 // regions outside the keep bands. Bands are always disjoint (draws merge and
@@ -130,6 +134,12 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
     const clipSeconds = currentEnd - currentStart;
     const startPercent = (currentStart / recording.duration) * 100;
     const endPercent = (currentEnd / recording.duration) * 100;
+    // Narrow-crop label arrangement: below the first threshold the clip length
+    // wraps onto its own row under the two crop badges; below the second, the
+    // badges re-order so the length sits between (above) start and stop.
+    const cropFraction = recording.duration > 0 ? clipSeconds / recording.duration : 1;
+    const clipLengthBelowBadges = cropFraction < clipLengthWrapFraction;
+    const clipLengthRow = cropFraction < clipLengthRowWrapFraction;
 
     // Redraw the spectrogram once the data changes or the component resizes.
     // The denoised clip overlay is only painted when its key matches the
@@ -500,13 +510,15 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
     }, []);
 
     // The intensity button cycles off → 50% → 100% → off. Its icon states
-    // which step is in effect; the pressed action is the next one.
-    const IntensityIcon = denoiseIntensity === 0 ? VolumeOff : denoiseIntensity === 0.5 ? Volume1 : Volume2;
+    // which step is in effect; the pressed action is the next one. Off uses
+    // the "music list on" motif, 50% left-aligns it, and 100% crosses it out.
+    const IntensityIcon = denoiseIntensity === 0 ? ListMusic : denoiseIntensity === 0.5 ? TextAlignJustifyStart : ListXCorner;
 
     // Display-fraction geometry for the drawn bands: the top of the graphic is
     // the highest analysed frequency, so a band's high edge is its smaller
     // fraction. Bands the scale cannot place (outside the analysed range) are
-    // dropped rather than drawn at a wrong position.
+    // dropped rather than drawn at a wrong position. The gaps carry the same
+    // geometry: the coloured region is everything outside the bands.
     const drawnBands = keepBands.flatMap((band) => {
         const highFraction = scale.displayFractionAtFrequency(band.highHz);
         const lowFraction = scale.displayFractionAtFrequency(band.lowHz);
@@ -515,7 +527,7 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
             return [];
         }
 
-        return [{ id: band.id, lowHz: band.lowHz, highHz: band.highHz, top: Math.min(highFraction, lowFraction), bottom: Math.max(highFraction, lowFraction) }];
+        return [{ id: band.id, top: Math.min(highFraction, lowFraction), bottom: Math.max(highFraction, lowFraction) }];
     });
 
     return (
@@ -535,7 +547,7 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                         aria-label='Draw the frequency bands to keep on the spectrogram'
                         onClick={() => toggleBandTool('draw')}
                     >
-                        <SquareDashedPlus aria-hidden='true' />
+                        {activeBandTool === 'draw' ? <SquareCheckBig aria-hidden='true' /> : <SquareDashedPlus aria-hidden='true' />}
                     </button>
                     <button
                         type='button'
@@ -546,14 +558,14 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                         aria-label='Draw over existing bands to remove them from the spectrogram'
                         onClick={() => toggleBandTool('erase')}
                     >
-                        <SquareDashedX aria-hidden='true' />
+                        {activeBandTool === 'erase' ? <SquareCheckBig aria-hidden='true' /> : <SquareDashedX aria-hidden='true' />}
                     </button>
                     <button
                         type='button'
                         className={`${styles.iconButton} ${styles.bandToolButton} ${denoiseIntensity > 0 ? styles.bandToolButtonActive : ''}`}
                         disabled={denoisingBusy}
-                        title={`Noise reduction: ${denoiseIntensityLabel(denoiseIntensity)}. Press to cycle to the next level.`}
-                        aria-label={`Noise reduction: ${denoiseIntensityLabel(denoiseIntensity)}`}
+                        title={`Band mute: ${denoiseIntensityLabel(denoiseIntensity)}. Press to cycle to the next level.`}
+                        aria-label={`Band mute: ${denoiseIntensityLabel(denoiseIntensity)}`}
                         onClick={onCycleDenoiseIntensity}
                     >
                         <IntensityIcon aria-hidden='true' />
@@ -577,54 +589,54 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                     <div ref={playbackProgressRef} className={`${styles.playbackProgress} ${isPlaying ? styles.playbackProgressVisible : ''}`} aria-hidden='true' />
                     {/* Clip length between the two crop-line badges; rendered
                         before the handles so the badges paint over it when the
-                        selection gets too narrow for it. */}
+                        selection gets too narrow for it. Narrow crops wrap it
+                        onto a second row below the badges, and the narrowest
+                        crop re-orders the badges to start, clip length, stop. */}
                     <div
                         className={styles.clipTimeLabel}
-                        style={{ left: `${startPercent}%`, width: `${Math.max(0, endPercent - startPercent)}%` }}
+                        style={{
+                            left: `${startPercent}%`,
+                            width: `${Math.max(0, endPercent - startPercent)}%`,
+                            top: clipLengthBelowBadges && clipLengthRow ? '1.7rem' : undefined
+                        }}
                         aria-hidden='true'
                     >
                         <span className={styles.clipTimeLabelPill}><TimeLabel seconds={clipSeconds} /></span>
                     </div>
                     {/* The regions outside the keep bands are dimmed whenever
                         a band tool is armed (so a drag reads as "keep this,
-                        drop that") or noise reduction is on (so the retained
+                        drop that") or the band mute is on (so the retained
                         strips stay normal colour while the rest matches the
                         intensity: half-strength at 50%, full at 100%). */}
                     {displayGaps(drawnBands).map((gap, index) => (
                         <div
                             key={`gap-${index}`}
-                            className={`${styles.bandDimMask} ${denoiseIntensity === 0.5 ? styles.bandDimMaskPartial : ''} ${denoiseIntensity === 1 ? styles.bandDimMaskFull : ''}`}
+                            className={`${styles.bandDimMask} ${denoiseIntensity === 0.5 ? styles.bandDimMaskPartial : ''} ${denoiseIntensity === 1 ? styles.bandDimMaskFull : ''} ${activeBandTool === 'erase' ? styles.bandDimMaskEraseActive : ''}`}
                             style={{
                                 top: `${gap.top * 100}%`,
                                 height: `${(gap.bottom - gap.top) * 100}%`,
-                                // Masked only when a band tool is armed or noise
-                                // reduction is on — at intensity 0 with no tool
+                                // Masked only when a band tool is armed or the
+                                // band mute is on — at intensity 0 with no tool
                                 // the spectrogram stays exactly as recorded.
                                 opacity: activeBandTool || denoiseIntensity > 0 ? 1 : 0
                             }}
                             aria-hidden='true'
                         />
                     ))}
-                    {/* One overlay per drawn band, spanning the full width: the
-                        band is a frequency range, so time stays governed by the
-                        trim handles alone. Bands are inert overlays — removed
-                        by drawing over them with the erase tool. */}
-                    {drawnBands.map((band) => {
-                        const heightPercent = (band.bottom - band.top) * 100;
-
-                        return (
-                            <div
-                                key={band.id}
-                                className={styles.keepBand}
-                                style={{ top: `${band.top * 100}%`, height: `${heightPercent}%` }}
-                                aria-hidden='true'
-                            >
-                                {heightPercent >= keepBandLabelMinFraction * 100 && (
-                                    <span className={styles.keepBandLabel}>{formatKeepBandLabel(band.lowHz, band.highHz)}</span>
-                                )}
-                            </div>
-                        );
-                    })}
+                    {/* One dashed-edge overlay per drawn band, spanning the
+                        full width: the band is a frequency range, so time stays
+                        governed by the trim handles alone. Bands are inert
+                        overlays — removed by drawing over them with the erase
+                        tool; their frequency labels live on the scale column
+                        beside the graphic. */}
+                    {drawnBands.map((band) => (
+                        <div
+                            key={band.id}
+                            className={styles.keepBand}
+                            style={{ top: `${band.top * 100}%`, height: `${(band.bottom - band.top) * 100}%` }}
+                            aria-hidden='true'
+                        />
+                    ))}
                     {draftBand && (
                         <div
                             className={`${styles.keepBand} ${styles.keepBandDraft} ${activeBandTool === 'erase' ? styles.keepBandDraftErasing : ''}`}
@@ -645,7 +657,7 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                         onPointerDown={(event) => handleTrimPointer('start', event, { start: currentStart, end: currentEnd })}
                         onKeyDown={(event) => handleTrimKeyDown('start', event)}
                     >
-                        <span className={`${styles.trimBadge} ${styles.trimBadgeStart}`} aria-hidden='true'><TimeLabel seconds={currentStart} /></span>
+                        <span className={`${styles.trimBadge} ${clipLengthRow ? styles.trimBadgeAbove : ''} ${styles.trimBadgeStart}`} aria-hidden='true'><TimeLabel seconds={currentStart} /></span>
                         <SkipBack className={styles.trimIcon} aria-hidden='true' />
                     </div>
                     <div
@@ -661,13 +673,13 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                         onPointerDown={(event) => handleTrimPointer('end', event, { start: currentStart, end: currentEnd })}
                         onKeyDown={(event) => handleTrimKeyDown('end', event)}
                     >
-                        <span className={`${styles.trimBadge} ${styles.trimBadgeEnd}`} aria-hidden='true'><TimeLabel seconds={currentEnd} /></span>
+                        <span className={`${styles.trimBadge} ${clipLengthRow ? styles.trimBadgeAbove : ''} ${styles.trimBadgeEnd}`} aria-hidden='true'><TimeLabel seconds={currentEnd} /></span>
                         <SkipForward className={styles.trimIcon} aria-hidden='true' />
                     </div>
                     {denoisingBusy && (
                         <div className={styles.denoiseOverlay} role='status' aria-live='polite'>
                             <Loader className={styles.denoiseSpinner} aria-hidden='true' />
-                            <span>Applying noise reduction…</span>
+                            <span>Applying band mute…</span>
                         </div>
                     )}
                     {!denoisingBusy && clipViewBusy && (
@@ -678,6 +690,40 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                     )}
                 </div>
                 <div className={styles.frequencyAxis}>
+                    {/* The drawn bands' frequency range labels, placed on the
+                        scale at the band's edges: the stop at the band's top
+                        edge, the range label across its middle, and the start
+                        at its bottom edge. */}
+                    {frequencyAxis.bandLabels.map((label) => (
+                        <div key={label.bandId} className={styles.bandAxisLabel} aria-hidden='true'>
+                            <span
+                                className={styles.bandAxisLabelEdge}
+                                style={{
+                                    top: `${label.topOffset}%`,
+                                    transform: label.topOffset <= 2 ? 'translateY(0)' : label.topOffset >= 98 ? 'translateY(-100%)' : 'translateY(-50%)'
+                                }}
+                            >
+                                {label.stopText}
+                            </span>
+                            {label.rangeText && (
+                                <span
+                                    className={styles.bandAxisLabelRange}
+                                    style={{ top: `${label.midOffset}%`, transform: 'translateY(-50%)' }}
+                                >
+                                    {label.rangeText}
+                                </span>
+                            )}
+                            <span
+                                className={styles.bandAxisLabelEdge}
+                                style={{
+                                    top: `${label.bottomOffset}%`,
+                                    transform: label.bottomOffset <= 2 ? 'translateY(0)' : label.bottomOffset >= 98 ? 'translateY(-100%)' : 'translateY(-50%)'
+                                }}
+                            >
+                                {label.startText}
+                            </span>
+                        </div>
+                    ))}
                     {frequencyAxis.ticks.map((tick, index) => (
                         <div
                             key={`${tick.offset}-${index}`}

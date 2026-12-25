@@ -7,10 +7,10 @@ import type { FrequencyRange } from './audioProcessing';
 // largest share of the display height while the sub-kHz rumble and the
 // 10-24 kHz extremes stay visible but compressed. The warp is a smooth
 // piecewise-linear curve through fixed control points (no hard cut-offs), and
-// it is not adjustable. The analysed range is always shown in full — the
-// noise reduction keeps drawn frequency bands audible instead of cropping the
-// display — so a blocked range never removes ticks from the scale; the
-// segment machinery below stays for the scale's public API and future needs.
+// it is not adjustable. The analysed range is always shown in full — the band
+// mute keeps drawn frequency bands audible instead of cropping the display —
+// so a blocked range never removes ticks from the scale; the segment machinery
+// below stays for the scale's public API and future needs.
 
 // Control points of the warp: a frequency and the display fraction it should
 // sit at, where 0 is the top edge and 1 the bottom edge. Together with the

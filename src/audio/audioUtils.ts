@@ -1,7 +1,7 @@
 import { spectrogramFrequencyBounds } from './audioProcessing';
 import type { FrequencyRange } from './audioProcessing';
 import type { SpectrogramScale } from './spectrogramScale';
-import type { DenoiseIntensity, FrequencyAxis, FrequencyLabel, KeepBand } from './audioTypes';
+import type { BandScaleLabel, DenoiseIntensity, FrequencyAxis, FrequencyLabel, KeepBand } from './audioTypes';
 
 // Clip settings shared across the editor hook and its controls.
 export function clamp(value: number, min: number, max: number): number {
@@ -14,10 +14,11 @@ export const keyboardLargeNudgeSeconds = 1;
 export const maxGainPercent = 400;
 export const gainStepPercent = 10;
 
-// Noise reduction cycles through three fixed intensities — off, partial
-// (50%), and full (100%) — through one header button; coarse steps keep the
-// worker cache to a predictable handful of entries. Intensity 0 passes the
-// audio through untouched.
+// The band mute cycles through three fixed strengths — off, half (50%), and
+// full (100%) — through one header button; coarse steps keep the worker cache
+// to a predictable handful of entries. Strength 0 passes the audio through
+// untouched. Adding the first band to the selection switches the strength on
+// at half automatically.
 export const denoiseIntensitySteps: ReadonlyArray<DenoiseIntensity> = [0, 0.5, 1];
 
 export function denoiseIntensityNext(intensity: DenoiseIntensity): DenoiseIntensity {
@@ -25,7 +26,7 @@ export function denoiseIntensityNext(intensity: DenoiseIntensity): DenoiseIntens
 }
 
 export function denoiseIntensityLabel(intensity: DenoiseIntensity): string {
-    return intensity === 0 ? 'Off' : intensity === 0.5 ? 'Partial (50%)' : 'Full (100%)';
+    return intensity === 0 ? 'Off' : intensity === 0.5 ? 'Half (50%)' : 'Full (100%)';
 }
 
 // Denoising keeps the frequency bands the user drew on the spectrogram and
@@ -152,13 +153,20 @@ export function subtractRangesFromKeepBands(keepBands: ReadonlyArray<KeepBand>, 
 
 const hertzPerKilohertz = 1000;
 
-// Short human label for a drawn keep band (e.g. `550 Hz-1.8 kHz`), used on the
-// band overlays. Every edge is written in kHz with one decimal, which keeps
-// single-band labels stable in width while the band is being redrawn.
-export function formatKeepBandLabel(lowHz: number, highHz: number): string {
-    const formatEdge = (hz: number): string => String(Number((hz / hertzPerKilohertz).toFixed(1)));
+// One edge of a keep band's frequency range, formatted for the scale labels.
+// Round kHz values drop the decimal entirely, so the labels fit the narrow
+// scale column.
+function formatKeepBandEdge(hz: number): string {
+    const value = hz / hertzPerKilohertz;
 
-    return `${formatEdge(lowHz)}-${formatEdge(highHz)} kHz`;
+    return String(Number(value.toFixed(value >= 1 ? 1 : 2)));
+}
+
+// Range label for a drawn keep band (e.g. `550 Hz-1.8 kHz`), shown across the
+// band's middle on the scale column. Sub-kHz edges keep two decimals so a
+// narrow low band still reads distinctly.
+export function formatKeepBandLabel(lowHz: number, highHz: number): string {
+    return `${formatKeepBandEdge(lowHz)}-${formatKeepBandEdge(highHz)} kHz`;
 }
 
 export function formatTimestamp(seconds: number): string {
@@ -204,7 +212,11 @@ export function clipFileName(finishedAt: Date): string {
 // scale readable without measuring the element. The visible ceiling and floor
 // always get a label. Tick marks and labels are added or removed as the
 // available space changes.
-const frequencyStepCandidatesHz = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000];
+// Candidates in preference order: the whole-kHz 1/2/2.5/5 grids first so the
+// bird-call anchors (1 and 5 kHz labels, 8 kHz on the 2000/1000 grid) stay on
+// the scale, then the finer sub-kHz steps as fallbacks for displayed ranges
+// narrow enough to need them.
+const frequencyStepCandidatesHz = [1000, 2000, 2500, 5000, 10000, 20000, 10, 20, 25, 50, 100, 200, 250, 500];
 const maxFrequencyTicks = 14;
 const frequencyTickSpacingPercent = 4.5;
 
@@ -222,26 +234,16 @@ function formatFrequencyTick(hertz: number, inKilohertz: boolean, stepHz: number
     return String(Number(value.toFixed(neededDecimals)));
 }
 
-export function buildFrequencyAxis(scale: SpectrogramScale, sampleRate: number): FrequencyAxis {
-    const topHz = scale.topHz;
-    const bottomHz = scale.bottomHz;
-    const { maxHz } = spectrogramFrequencyBounds(sampleRate);
-    const inKilohertz = maxHz >= hertzPerKilohertz;
-    const rangeSpan = topHz - bottomHz;
-
-    // Pick the largest step that keeps the tick count within the cap, preferring
-    // whole steps of 1/2/2.5/5 so labels stay clean.
-    let stepHz = frequencyStepCandidatesHz[frequencyStepCandidatesHz.length - 1];
-
-    for (const candidate of frequencyStepCandidatesHz) {
-        if (rangeSpan / candidate <= maxFrequencyTicks) {
-            stepHz = candidate;
-            break;
-        }
-    }
-
-    // Ticks are placed at fixed frequency multiples (10/20/25/50/100...), then
-    // positioned through the scale so they follow the warp.
+// Lays out the tick list for one step: ticks are placed at fixed frequency
+// multiples (1000/2000/2500/...), then positioned through the scale so they
+// follow the warp.
+function buildTicksForStep(
+    scale: SpectrogramScale,
+    topHz: number,
+    bottomHz: number,
+    stepHz: number,
+    inKilohertz: boolean
+): FrequencyLabel[] {
     const candidates: FrequencyLabel[] = [];
 
     for (let hz = Math.ceil(bottomHz / stepHz) * stepHz; hz < topHz; hz += stepHz) {
@@ -283,7 +285,126 @@ export function buildFrequencyAxis(scale: SpectrogramScale, sampleRate: number):
 
     ticks.push({ offset: 100, text: formatFrequencyTick(bottomHz, inKilohertz, stepHz) });
 
-    return { unit: inKilohertz ? 'kHz' : 'Hz', ticks };
+    return ticks;
+}
+
+export function buildFrequencyAxis(scale: SpectrogramScale, sampleRate: number): FrequencyAxis {
+    const topHz = scale.topHz;
+    const bottomHz = scale.bottomHz;
+    const { maxHz } = spectrogramFrequencyBounds(sampleRate);
+    const inKilohertz = maxHz >= hertzPerKilohertz;
+
+    // Pick the first step candidate whose laid-out tick list fits within the
+    // cap. Counting the actual laid-out ticks (after the warp spreads the
+    // candidates and the spacing filter drops crowded ones) instead of a raw
+    // frequency-span estimate is what keeps the bird-call anchors on the
+    // scale: 1 and 5 kHz land on every whole-kHz grid and fit comfortably,
+    // while the span rule would skip to a coarse grid the warp then strips
+    // down to bare edge labels.
+    // Fallback (no candidate fits): the coarsest grid gives the fewest ticks.
+    let stepHz = 20000;
+
+    for (const candidate of frequencyStepCandidatesHz) {
+        if (buildTicksForStep(scale, topHz, bottomHz, candidate, inKilohertz).length <= maxFrequencyTicks) {
+            stepHz = candidate;
+            break;
+        }
+    }
+
+    return {
+        unit: inKilohertz ? 'kHz' : 'Hz',
+        ticks: buildTicksForStep(scale, topHz, bottomHz, stepHz, inKilohertz),
+        bandLabels: []
+    };
+}
+
+// Smallest band height (share of the graphic) whose middle can still hold the
+// range label without touching the edge labels.
+const bandRangeLabelMinFraction = 0.045;
+
+// Frequency edge labels for the drawn keep bands, placed on the scale column
+// beside the spectrogram: each band gets its stop (high edge) and start (low
+// edge) labels aligned with the band's edges on the scale, plus the range
+// label across its middle when the band is tall enough to hold it. Bands in
+// the same edge zone collapse to one label (their edges coincide there), and
+// the range label is dropped when it would overlap either edge label.
+export function buildBandScaleLabels(scale: SpectrogramScale, keepBands: ReadonlyArray<KeepBand>): BandScaleLabel[] {
+    // Tallest band per edge zone, so coinciding edges pick the widest range.
+    const topByZone = new Map<number, { band: KeepBand; offset: number }>();
+    const bottomByZone = new Map<number, { band: KeepBand; offset: number }>();
+
+    for (const band of keepBands) {
+        const top = scale.displayFractionAtFrequency(band.highHz);
+        const bottom = scale.displayFractionAtFrequency(band.lowHz);
+
+        if (top === null || bottom === null || bottom <= top) {
+            continue;
+        }
+
+        const existing = topByZone.get(top);
+
+        if (!existing || band.highHz - band.lowHz > existing.band.highHz - existing.band.lowHz) {
+            topByZone.set(top, { band, offset: top });
+        }
+
+        const lower = bottomByZone.get(bottom);
+
+        if (!lower || band.highHz - band.lowHz > lower.band.highHz - lower.band.lowHz) {
+            bottomByZone.set(bottom, { band, offset: bottom });
+        }
+    }
+
+    const labels = [
+        ...[...topByZone.values()].map((entry) => ({ band: entry.band, offset: entry.offset })),
+        ...[...bottomByZone.values()].map((entry) => ({ band: entry.band, offset: entry.offset }))
+    ].sort((first, second) => first.offset - second.offset);
+
+    // Drop edge labels closer together than a two-line label (1.4% of the
+    // graphic height). Entries carry display fractions, so the spacing is in
+    // the same 0..1 units. A label that collides with an earlier one loses
+    // when it belongs to the same band or to a narrower band; a wider band
+    // replaces the label it collides with and is then checked against the
+    // labels before it again.
+    const minSpacing = 0.014;
+    const kept: Array<{ band: KeepBand; offset: number }> = [];
+
+    for (const entry of labels) {
+        const entryWidth = entry.band.highHz - entry.band.lowHz;
+        let previous = kept[kept.length - 1];
+
+        while (previous && entry.offset - previous.offset < minSpacing) {
+            const previousWidth = previous.band.highHz - previous.band.lowHz;
+
+            if (previous.band === entry.band || entryWidth <= previousWidth) {
+                break;
+            }
+
+            kept.pop();
+            previous = kept[kept.length - 1];
+        }
+
+        if (previous && entry.offset - previous.offset < minSpacing) {
+            continue;
+        }
+
+        kept.push(entry);
+    }
+
+    return kept.map(({ band, offset }) => {
+        const top = scale.displayFractionAtFrequency(band.highHz) ?? offset;
+        const bottom = scale.displayFractionAtFrequency(band.lowHz) ?? offset;
+        const fraction = bottom - top;
+
+        return {
+            bandId: band.id,
+            topOffset: top * 100,
+            bottomOffset: bottom * 100,
+            midOffset: ((top + bottom) / 2) * 100,
+            stopText: formatKeepBandEdge(band.highHz),
+            startText: formatKeepBandEdge(band.lowHz),
+            rangeText: fraction >= bandRangeLabelMinFraction ? formatKeepBandLabel(band.lowHz, band.highHz) : ''
+        };
+    });
 }
 
 // Volume is applied to the clip when it is played or exported, so it is

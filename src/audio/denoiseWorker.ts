@@ -24,7 +24,7 @@ type ClipWorkerRequest = {
 type DenoiseProgressMessage = {
     type: 'progress';
     requestId: number;
-    phases: Array<{ phase: 'estimate' | 'filter'; progress: number }>;
+    progress: number;
 };
 
 type DenoiseWorkerResponse = {
@@ -57,12 +57,11 @@ self.onmessage = async (event: MessageEvent<DenoiseWorkerRequest | ClipWorkerReq
         return;
     }
 
-    const phases = new Map<'estimate' | 'filter', number>();
     let lastSent = 0;
-    const postProgress = () => {
+    const postProgress = (progress: number) => {
         const now = performance.now();
 
-        if (now - lastSent < 100) {
+        if (now - lastSent < 100 && progress < 1) {
             return;
         }
 
@@ -70,15 +69,11 @@ self.onmessage = async (event: MessageEvent<DenoiseWorkerRequest | ClipWorkerReq
         (self as unknown as { postMessage: (value: DenoiseProgressMessage) => void }).postMessage({
             type: 'progress',
             requestId: request.requestId,
-            phases: Array.from(phases, ([phase, progress]) => ({ phase, progress }))
+            progress
         });
     };
     const inputs = request.channels.map((channel) => channel.slice(0));
-    const onProgress = (phase: 'estimate' | 'filter', progress: number) => {
-        phases.set(phase, progress);
-        postProgress();
-    };
-    const denoised = bandRejectFilterChannels(inputs, request.sampleRate, request.blockedBands, request.intensity, onProgress);
+    const denoised = bandRejectFilterChannels(inputs, request.sampleRate, request.blockedBands, request.intensity, postProgress);
     clampChannelsToUnit(denoised);
 
     (self as unknown as { postMessage: (value: DenoiseWorkerResponse) => void }).postMessage({

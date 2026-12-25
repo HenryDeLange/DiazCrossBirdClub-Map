@@ -135,12 +135,11 @@ export function applyGainInPlace(buffer: AudioBuffer, gain: number): void {
     applyGainToChannels(Array.from({ length: buffer.numberOfChannels }, (_, index) => buffer.getChannelData(index)), gain);
 }
 
-// Noise reduction for the bird calls this app records. The point is to pull the
-// background out - wind buffeting, traffic rumble, and the general broadband
-// hiss picked up when a mic is held outdoors - so the call itself stands out
-// when it is played back or downloaded. It blocks whole frequency bands (see
-// bandRejectFilterChannels below) and runs on plain sample arrays so it can
-// also run inside the denoise worker.
+// Frequency-band muting for the bird calls this app records. The user draws
+// bands to keep and everything outside them is attenuated (half or fully) by
+// denoiseWorker/bandRejectFilterChannels below, so the call itself stands out
+// when it is played back or downloaded. It runs on plain sample arrays so it
+// can also run inside the denoise worker.
 const DENOISE_FFT_SIZE = 1024;
 
 const denoiseHann = (() => {
@@ -153,7 +152,7 @@ const denoiseHann = (() => {
     return window;
 })();
 
-export type DenoiseProgress = (phase: 'estimate' | 'filter', progress: number) => void;
+export type DenoiseProgress = (progress: number) => void;
 
 // Raised-cosine membership of each bin in the blocked ranges, composed by
 // multiplication so neighbouring ranges merge into one smooth block. The
@@ -196,18 +195,18 @@ function buildBandRejectGain(sampleRate: number, size: number, blocked: Frequenc
     return gain;
 }
 
-// Narrow denoise mode: the user picks frequency bands to block, and everything
-// inside them is removed while the rest passes through untouched. The adaptive
-// spectral gating above can distort a call it mistakes for noise; a static
-// band-reject leaves whatever the user did not block exactly as recorded.
+// Frequency-band muting: the user picks bands to keep and everything outside
+// them is attenuated, so the mute leaves whatever the user kept exactly as
+// recorded (a static band-reject never guesses at call content the way an
+// adaptive noise estimate can).
 //
 // Implemented as STFT band-reject: sqrt-Hann analysis and synthesis windows at
 // 75% overlap (their product is Hann squared, which overlap-adds to a constant
 // 1.5, matching the inverse transform's size scaling), a per-bin gain curve of
 // zeros inside the blocked ranges, and overlap-add resynthesis. A full window
 // of zero padding on each side keeps the clip edges from fading. `mix`
-// crossfades the result with the raw input so the preset strengths still carry
-// meaning in this mode.
+// crossfades the result with the raw input so the mute strengths (half or
+// full) carry meaning.
 export function bandRejectFilterChannels(
     channels: Float32Array[],
     sampleRate: number,
@@ -280,7 +279,7 @@ export function bandRejectFilterChannels(
         results.push(output);
 
         if (onProgress) {
-            onProgress('filter', 1);
+            onProgress(results.length / channels.length);
         }
     }
 

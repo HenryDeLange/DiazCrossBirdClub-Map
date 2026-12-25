@@ -45,7 +45,7 @@ export type ClipSpectrogramResult = {
 type WorkerProgressMessage = {
     type: 'progress';
     requestId: number;
-    phases: Array<{ phase: 'estimate' | 'filter'; progress: number }>;
+    progress: number;
 };
 
 type WorkerResultMessage = {
@@ -95,9 +95,7 @@ function handleMessage(event: MessageEvent<WorkerProgressMessage | WorkerResultM
 
     if (message.type === 'progress') {
         if (activeDenoise && message.requestId === activeDenoise.requestId) {
-            for (const { phase, progress } of message.phases) {
-                activeDenoise.onProgress?.(phase, progress);
-            }
+            activeDenoise.onProgress?.(message.progress);
         }
 
         return;
