@@ -162,13 +162,6 @@ function formatKeepBandEdge(hz: number): string {
     return String(Number(value.toFixed(value >= 1 ? 1 : 2)));
 }
 
-// Range label for a drawn keep band (e.g. `550 Hz-1.8 kHz`), shown across the
-// band's middle on the scale column. Sub-kHz edges keep two decimals so a
-// narrow low band still reads distinctly.
-export function formatKeepBandLabel(lowHz: number, highHz: number): string {
-    return `${formatKeepBandEdge(lowHz)}-${formatKeepBandEdge(highHz)} kHz`;
-}
-
 export function formatTimestamp(seconds: number): string {
     const wholeSeconds = Math.floor(seconds);
     const minutes = Math.floor(wholeSeconds / 60);
@@ -318,20 +311,12 @@ export function buildFrequencyAxis(scale: SpectrogramScale, sampleRate: number):
     };
 }
 
-// Smallest band height (share of the graphic) whose middle can still hold the
-// range label without touching the edge labels.
-const bandRangeLabelMinFraction = 0.045;
-
 // Frequency edge labels for the drawn keep bands, placed on the scale column
 // beside the spectrogram: each band gets its stop (high edge) and start (low
-// edge) labels aligned with the band's edges on the scale, plus the range
-// label across its middle when the band is tall enough to hold it. Bands in
-// the same edge zone collapse to one label (their edges coincide there), and
-// the range label is dropped when it would overlap either edge label.
+// edge) labels aligned with the band's edges on the scale, and the offsets
+// double as the extent of the muted blue shade the column paints behind them.
 export function buildBandScaleLabels(scale: SpectrogramScale, keepBands: ReadonlyArray<KeepBand>): BandScaleLabel[] {
-    // Tallest band per edge zone, so coinciding edges pick the widest range.
-    const topByZone = new Map<number, { band: KeepBand; offset: number }>();
-    const bottomByZone = new Map<number, { band: KeepBand; offset: number }>();
+    const labels: BandScaleLabel[] = [];
 
     for (const band of keepBands) {
         const top = scale.displayFractionAtFrequency(band.highHz);
@@ -341,70 +326,16 @@ export function buildBandScaleLabels(scale: SpectrogramScale, keepBands: Readonl
             continue;
         }
 
-        const existing = topByZone.get(top);
-
-        if (!existing || band.highHz - band.lowHz > existing.band.highHz - existing.band.lowHz) {
-            topByZone.set(top, { band, offset: top });
-        }
-
-        const lower = bottomByZone.get(bottom);
-
-        if (!lower || band.highHz - band.lowHz > lower.band.highHz - lower.band.lowHz) {
-            bottomByZone.set(bottom, { band, offset: bottom });
-        }
-    }
-
-    const labels = [
-        ...[...topByZone.values()].map((entry) => ({ band: entry.band, offset: entry.offset })),
-        ...[...bottomByZone.values()].map((entry) => ({ band: entry.band, offset: entry.offset }))
-    ].sort((first, second) => first.offset - second.offset);
-
-    // Drop edge labels closer together than a two-line label (1.4% of the
-    // graphic height). Entries carry display fractions, so the spacing is in
-    // the same 0..1 units. A label that collides with an earlier one loses
-    // when it belongs to the same band or to a narrower band; a wider band
-    // replaces the label it collides with and is then checked against the
-    // labels before it again.
-    const minSpacing = 0.014;
-    const kept: Array<{ band: KeepBand; offset: number }> = [];
-
-    for (const entry of labels) {
-        const entryWidth = entry.band.highHz - entry.band.lowHz;
-        let previous = kept[kept.length - 1];
-
-        while (previous && entry.offset - previous.offset < minSpacing) {
-            const previousWidth = previous.band.highHz - previous.band.lowHz;
-
-            if (previous.band === entry.band || entryWidth <= previousWidth) {
-                break;
-            }
-
-            kept.pop();
-            previous = kept[kept.length - 1];
-        }
-
-        if (previous && entry.offset - previous.offset < minSpacing) {
-            continue;
-        }
-
-        kept.push(entry);
-    }
-
-    return kept.map(({ band, offset }) => {
-        const top = scale.displayFractionAtFrequency(band.highHz) ?? offset;
-        const bottom = scale.displayFractionAtFrequency(band.lowHz) ?? offset;
-        const fraction = bottom - top;
-
-        return {
+        labels.push({
             bandId: band.id,
             topOffset: top * 100,
             bottomOffset: bottom * 100,
-            midOffset: ((top + bottom) / 2) * 100,
             stopText: formatKeepBandEdge(band.highHz),
-            startText: formatKeepBandEdge(band.lowHz),
-            rangeText: fraction >= bandRangeLabelMinFraction ? formatKeepBandLabel(band.lowHz, band.highHz) : ''
-        };
-    });
+            startText: formatKeepBandEdge(band.lowHz)
+        });
+    }
+
+    return labels.sort((first, second) => first.topOffset - second.topOffset);
 }
 
 // Volume is applied to the clip when it is played or exported, so it is

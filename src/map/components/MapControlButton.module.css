@@ -1,16 +1,26 @@
 .controlGroup {
     position: absolute;
-    left: 1rem;
+    left: var(--map-edge);
     z-index: 1000;
     width: fit-content;
-    max-width: calc(100vw - 2rem);
+    max-width: calc(100vw - var(--map-edge));
 }
 
-.locationsGroup { top: 7.5rem; }
-.inatGroup { top: 12rem; }
-.astraGroup { bottom: 7.8rem; }
-.installGroup { bottom: 12.3rem; }
-.tidesGroup { bottom: 3.3rem; }
+/* Left controls stack below the logo with a uniform gap. The logo toggle is 5rem + 2px border,
+   so its outer height is calc(5rem + 2px); the stacked controls use --map-control-size (3.375rem). */
+.locationsGroup {
+    top: calc(var(--map-edge) + var(--logo-card-offset) + var(--map-control-gap));
+}
+.inatGroup {
+    top: calc(var(--map-edge) + var(--logo-card-offset) + var(--map-control-gap) + var(--map-control-size) + var(--map-control-gap));
+    /* Anchor for the species layer control, which sits just below this button. */
+    anchor-name: --inat-control;
+}
+/* Bottom stack sits on the shared --map-bottom-inset so its lowest button lines up with the
+   bottom-right Leaflet controls, then steps up with uniform control-size + gap offsets. */
+.tidesGroup { bottom: var(--map-bottom-inset); }
+.astraGroup { bottom: calc(var(--map-bottom-inset) + var(--map-control-size) + var(--map-control-gap)); }
+.installGroup { bottom: calc(var(--map-bottom-inset) + 2 * var(--map-control-size) + 2 * var(--map-control-gap)); }
 
 .controlButton {
     display: inline-flex;
@@ -70,10 +80,17 @@
 }
 
 @media (max-width: 820px) {
+    :root {
+        /* Same layout pattern as desktop, just scaled down: edge, gap and control size. */
+        --map-edge: 0.75rem;
+        --map-control-gap: 1rem;
+        --map-control-size: 3rem;
+        --logo-card-offset: 4.5rem;
+    }
+
     .controlGroup {
-        left: 0.75rem;
         right: auto;
-        max-width: calc(100vw - 1.5rem);
+        max-width: calc(100vw - var(--map-edge));
     }
 
     .inatGroup,
@@ -81,13 +98,11 @@
         width: fit-content;
     }
 
-    .locationsGroup { top: 6.4rem; }
-    .inatGroup { top: 10.3rem; }
     .controlButton {
         align-self: flex-start;
-        width: 3rem;
-        min-width: 3rem;
-        height: 3rem;
+        width: var(--map-control-size);
+        min-width: var(--map-control-size);
+        height: var(--map-control-size);
         padding: 0.75rem;
     }
 
@@ -101,8 +116,11 @@
     .controlButton.labelControlButton {
         width: fit-content;
         min-width: 2.5rem;
-        max-width: min(14rem, calc(100vw - 1.5rem));
+        max-width: min(14rem, calc(100vw - var(--map-edge)));
         height: auto;
         min-height: 2.5rem;
     }
+
+    /* Bottom stack offsets come from the base rules; --map-bottom-inset and the size/gap
+       tokens all re-resolve from the mobile :root overrides above, so nothing extra needed. */
 }

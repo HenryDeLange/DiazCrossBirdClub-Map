@@ -1,15 +1,20 @@
 .leaflet-control-locate {
     --locate-control-icon-color: var(--control-text);
     --locate-control-active-color: var(--action-color);
+    /* Sit above the zoom control with the shared uniform gap. */
+    margin-bottom: var(--map-control-gap) !important;
     border: 2px solid var(--locate-border) !important;
     border-radius: 50% !important;
+    box-sizing: border-box;
 }
 
 .leaflet-control-locate a {
     display: grid !important;
     place-items: center;
-    width: 2.25rem;
-    height: 2.25rem;
+    box-sizing: border-box;
+    /* 50px link + 2x2px control border = the shared --map-control-size (54px). */
+    width: calc(var(--map-control-size) - 4px) !important;
+    height: calc(var(--map-control-size) - 4px) !important;
     background: var(--control-bg) !important;
     color: var(--control-text) !important;
     border-radius: 50% !important;
@@ -21,19 +26,20 @@
     background: var(--control-bg) !important;
 }
 
+/* Same 1.75rem icon size as the custom map control buttons, so the location control matches at every breakpoint. */
 .leaflet-control-locate a .leaflet-locate-icon {
     display: grid;
     place-items: center;
-    width: 1.1rem;
-    height: 1.1rem;
+    width: 1.75rem;
+    height: 1.75rem;
     background: transparent !important;
     color: var(--locate-control-icon-color) !important;
 }
 
 .leaflet-control-locate a .leaflet-locate-icon svg {
     display: block;
-    width: 1.1rem;
-    height: 1.1rem;
+    width: 1.75rem;
+    height: 1.75rem;
     margin: 0;
     color: inherit;
     stroke: currentColor;

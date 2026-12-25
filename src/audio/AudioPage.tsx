@@ -44,9 +44,11 @@ function AudioEditorRecording({ recording, onRerecord }: Readonly<AudioEditorRec
                 previewAudioRef={editor.previewAudioRef}
                 denoiseIntensity={editor.denoiseIntensity}
                 onCycleDenoiseIntensity={editor.cycleDenoiseIntensity}
-                keepBands={editor.keepBands}
+                pendingBands={editor.pendingBands}
+                pendingBandsDirty={editor.pendingBandsDirty}
                 onKeepBandAdd={editor.addKeepBand}
                 onRemoveBandRange={editor.removeBandRange}
+                onApplyKeepBands={editor.applyPendingKeepBands}
                 onTrimStartChange={editor.setTrimStart}
                 onTrimEndChange={editor.setTrimEnd}
                 onStopPreview={editor.stopPreview}

@@ -663,7 +663,7 @@ export default function BirdingMap() {
             preferCanvas
             attributionControl={false}
             zoomControl={false}
-            className={styles.map}
+            className={`main-map ${styles.map}`}
             style={{ height: mapHeight }}
         >
             <DrawerInteractionLock isOpen={openDrawer !== null} />

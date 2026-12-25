@@ -37,6 +37,14 @@ body,
     --spectrogram-bg: rgb(235, 240, 248);
     --spectrogram-dim: rgba(250, 250, 250, 0.68);
     --danger-color: #c44040;
+    /* Shared map overlay layout tokens (edge offset, control-to-control gap, control size). */
+    --map-edge: 0.625rem;
+    --map-control-gap: 1.125rem;
+    --map-control-size: 3.375rem;
+    --logo-card-offset: 5rem;
+    /* Bottom inset for the bottom-left stack and the bottom-right Leaflet controls:
+       the legend footer height plus one control gap, so both sides clear the footer equally. */
+    --map-bottom-inset: calc(1.25rem + var(--map-control-gap));
 }
 
 @media (prefers-color-scheme: dark) {

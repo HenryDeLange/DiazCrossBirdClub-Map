@@ -1,12 +1,12 @@
-import { AudioLines, ListMusic, ListXCorner, Loader, SkipBack, SkipForward, SquareCheckBig, SquareDashedPlus, SquareDashedX, TextAlignJustifyStart } from 'lucide-react';
+import { AudioLines, ListMusic, ListXCorner, Loader, SkipBack, SkipForward, SquareCheckBig, SquareMinus, SquarePlus, TextAlignJustifyStart } from 'lucide-react';
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { useTheme } from '../theme/useTheme';
+import styles from './AudioPage.module.css';
+import type { ClipView, DenoiseIntensity, FrequencyAxis, KeepBand, Recording, TrimHandleName } from './audioTypes';
+import { denoiseIntensityLabel, formatTimestamp, keyboardLargeNudgeSeconds, keyboardNudgeSeconds, minClipSeconds, splitTimestamp } from './audioUtils';
 import { drawSpectrogram, type SpectrogramClip } from './spectrogramCanvas';
 import type { SpectrogramThemeName } from './spectrogramCanvasTheme';
-import { denoiseIntensityLabel, formatTimestamp, keyboardLargeNudgeSeconds, keyboardNudgeSeconds, minClipSeconds, splitTimestamp } from './audioUtils';
 import type { SpectrogramScale } from './spectrogramScale';
-import type { ClipView, DenoiseIntensity, FrequencyAxis, KeepBand, Recording, TrimHandleName } from './audioTypes';
-import styles from './AudioPage.module.css';
 
 // Both trim positions while a handle is being dragged.
 type TrimDraft = { start: number; end: number };
@@ -19,12 +19,54 @@ type BandTool = 'draw' | 'erase' | null;
 // as a drawn band or erase; shorter drags are mistaps and are discarded.
 const minBandDragFraction = 0.015;
 
-// Crop width (as a share of the recording) below which the clip length no
-// longer fits beside the two crop badges: it wraps onto a second row below
-// them, and below a second threshold the badge order is start, clip length,
-// then stop instead.
-const clipLengthWrapFraction = 0.22;
-const clipLengthRowWrapFraction = 0.13;
+// Arrangement of the three crop-time labels (start badge, clip-length pill,
+// end badge) once the crop grows too narrow for one row: 'inline' keeps all
+// three on the badge row, 'pillBelow' drops the clip length onto the row
+// below the badges while it stays centred on the crop, and 'stacked'
+// additionally steps the end badge down to a third row so all three read as
+// one column under the start time.
+type ClipLabelPlacement = 'inline' | 'pillBelow' | 'stacked';
+
+// Rendered pixel measurements the crop-label wrap decision is made from.
+type CropLabelMetrics = {
+    // Width of the crop region itself (the distance between the handle lines).
+    cropWidth: number;
+    // Distance each badge keeps from its handle line (the .trimBadgeStart and
+    // .trimBadgeEnd insets), in pixels.
+    badgeInset: number;
+    startWidth: number;
+    endWidth: number;
+    pillWidth: number;
+};
+
+// Minimum pixel gap kept between the crop-time labels so they separate before
+// they can touch.
+const labelClearancePx = 2;
+
+// Pick the crop-label arrangement from the measured labels. This is a pure
+// function of the crop width — the same crop always gets the same arrangement,
+// so widening the crop lifts the labels back up the moment there is room and
+// nothing can get stuck between renders. On the badge row the pill is centred
+// on the crop, so it clears the start badge while its left edge stays right of
+// that badge plus the clearance, and clears the end badge while its right
+// edge stays left of that badge minus the clearance; the two badges share the
+// row and touch once their widths plus insets exceed the crop. The badge
+// threshold is always the tighter one, so the clip length always wraps before
+// the end badge steps down: the reading order stays start, clip length, end.
+function pickCropLabelPlacement(metrics: CropLabelMetrics): ClipLabelPlacement {
+    const { cropWidth, badgeInset, startWidth, endWidth, pillWidth } = metrics;
+    const badgesFit = cropWidth >= startWidth + endWidth + 2 * badgeInset + labelClearancePx;
+
+    if (!badgesFit) {
+        return 'stacked';
+    }
+
+    const pillHalfWidth = pillWidth / 2;
+    const pillClearsStart = cropWidth / 2 - pillHalfWidth >= badgeInset + startWidth + labelClearancePx;
+    const pillClearsEnd = cropWidth / 2 + pillHalfWidth <= cropWidth - badgeInset - endWidth - labelClearancePx;
+
+    return pillClearsStart && pillClearsEnd ? 'inline' : 'pillBelow';
+}
 
 // Display-fraction gaps between the drawn bands (0 = top, 1 = bottom): the
 // regions outside the keep bands. Bands are always disjoint (draws merge and
@@ -80,12 +122,15 @@ type SpectrogramGraphicProps = {
     // dim masks mirror it (half strength at 50%, full at 100%).
     denoiseIntensity: DenoiseIntensity;
     onCycleDenoiseIntensity: () => void;
-    // Drawn keep bands and their mutators: while 'draw' is armed a vertical
-    // drag on the graphic adds a band (merging with any it touches), and
-    // while 'erase' is armed a drag cuts the bands it covers.
-    keepBands: KeepBand[];
+    // Staged visual edits to the drawn keep bands: while 'draw' is armed a
+    // vertical drag on the graphic adds a band (merging with any it touches),
+    // and while 'erase' is armed a drag cuts the bands it covers. Neither
+    // reaches the audio pipeline until `onApplyKeepBands` runs.
+    pendingBands: KeepBand[];
+    pendingBandsDirty: boolean;
     onKeepBandAdd: (lowHz: number, highHz: number) => void;
     onRemoveBandRange: (lowHz: number, highHz: number) => void;
+    onApplyKeepBands: () => void;
     onTrimStartChange: (value: number) => void;
     onTrimEndChange: (value: number) => void;
     onStopPreview: () => void;
@@ -106,9 +151,11 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
     previewAudioRef,
     denoiseIntensity,
     onCycleDenoiseIntensity,
-    keepBands,
+    pendingBands,
+    pendingBandsDirty,
     onKeepBandAdd,
     onRemoveBandRange,
+    onApplyKeepBands,
     onTrimStartChange,
     onTrimEndChange,
     onStopPreview,
@@ -117,6 +164,16 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
     const { isDarkMode } = useTheme();
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const playbackProgressRef = useRef<HTMLDivElement | null>(null);
+    // The crop container and the crop-time labels: their rendered pixel widths
+    // and the end badge's live position drive the wrap decision (see
+    // pickCropLabelPlacement), so they are measured instead of guessed from a
+    // fixed fraction of the recording.
+    const graphicRef = useRef<HTMLDivElement | null>(null);
+    const startBadgeRef = useRef<HTMLSpanElement | null>(null);
+    const stackedEndBadgeRef = useRef<HTMLSpanElement | null>(null);
+    const endBadgeRef = useRef<HTMLSpanElement | null>(null);
+    const clipPillRef = useRef<HTMLSpanElement | null>(null);
+    const [cropLabelPlacement, setCropLabelPlacement] = useState<ClipLabelPlacement>('inline');
     // Draft trim values while a handle is being dragged. Heavy work (the FFT
     // clip view, denoise jobs, and canvas repaints) stays on the committed
     // values until the pointer is released, so dragging never stutters.
@@ -134,12 +191,6 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
     const clipSeconds = currentEnd - currentStart;
     const startPercent = (currentStart / recording.duration) * 100;
     const endPercent = (currentEnd / recording.duration) * 100;
-    // Narrow-crop label arrangement: below the first threshold the clip length
-    // wraps onto its own row under the two crop badges; below the second, the
-    // badges re-order so the length sits between (above) start and stop.
-    const cropFraction = recording.duration > 0 ? clipSeconds / recording.duration : 1;
-    const clipLengthBelowBadges = cropFraction < clipLengthWrapFraction;
-    const clipLengthRow = cropFraction < clipLengthRowWrapFraction;
 
     // Redraw the spectrogram once the data changes or the component resizes.
     // The denoised clip overlay is only painted when its key matches the
@@ -176,6 +227,47 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
         draw();
     }, [draw]);
 
+    // Keep the latest measurement reachable from the resize observer so
+    // observing happens once while remeasuring still uses current positions.
+    const measureCropLabelsRef = useRef<() => void>(() => {});
+
+    // Remeasure the crop-time labels after every commit — including each drag
+    // frame, which re-renders through draftTrim — so the wrap thresholds
+    // recompute from the live geometry. The end badge is measured wherever it
+    // currently renders (in the end handle on its own row, stacked into the
+    // start handle), so the decision is recomputed on every frame and the
+    // labels unwrap again as soon as the handles are pulled apart.
+    useLayoutEffect(() => {
+        const measure = () => {
+            const graphic = graphicRef.current;
+            const startBadge = startBadgeRef.current;
+            // Exactly one of the two end-badge slots renders; whichever is
+            // mounted carries the end timestamp.
+            const endBadge = endBadgeRef.current ?? stackedEndBadgeRef.current;
+            const pill = clipPillRef.current;
+
+            if (!graphic || !startBadge || !endBadge || !pill) {
+                return;
+            }
+
+            const cropWidth = graphic.getBoundingClientRect().width * ((endPercent - startPercent) / 100);
+            // The badge insets are in rem, which resolves against the root
+            // font size.
+            const rootRem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+
+            setCropLabelPlacement(pickCropLabelPlacement({
+                cropWidth,
+                badgeInset: 0.3 * rootRem,
+                startWidth: startBadge.getBoundingClientRect().width,
+                endWidth: endBadge.getBoundingClientRect().width,
+                pillWidth: pill.getBoundingClientRect().width
+            }));
+        };
+
+        measureCropLabelsRef.current = measure;
+        measure();
+    });
+
     useEffect(() => {
         const canvas = canvasRef.current;
 
@@ -183,7 +275,10 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
             return;
         }
 
-        const observer = new ResizeObserver(() => drawRef.current());
+        const observer = new ResizeObserver(() => {
+            drawRef.current();
+            measureCropLabelsRef.current();
+        });
         observer.observe(canvas);
 
         return () => observer.disconnect();
@@ -504,22 +599,34 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
 
     // One toggle per tool: arming one disarms the other, so the graphic is
     // never in two band modes at once and the drafts never leak between them.
+    // The checkmark commits staged edits; leaving a mode keeps them staged for
+    // the same editing session.
     const toggleBandTool = useCallback((tool: BandTool) => {
         setDraftBand(null);
-        setActiveBandTool((current) => (current === tool ? null : tool));
-    }, []);
+
+        if (activeBandTool === tool) {
+            if (pendingBandsDirty) {
+                onApplyKeepBands();
+            }
+
+            setActiveBandTool(null);
+            return;
+        }
+
+        setActiveBandTool(tool);
+    }, [activeBandTool, onApplyKeepBands, pendingBandsDirty]);
 
     // The intensity button cycles off → 50% → 100% → off. Its icon states
     // which step is in effect; the pressed action is the next one. Off uses
     // the "music list on" motif, 50% left-aligns it, and 100% crosses it out.
     const IntensityIcon = denoiseIntensity === 0 ? ListMusic : denoiseIntensity === 0.5 ? TextAlignJustifyStart : ListXCorner;
 
-    // Display-fraction geometry for the drawn bands: the top of the graphic is
-    // the highest analysed frequency, so a band's high edge is its smaller
-    // fraction. Bands the scale cannot place (outside the analysed range) are
-    // dropped rather than drawn at a wrong position. The gaps carry the same
-    // geometry: the coloured region is everything outside the bands.
-    const drawnBands = keepBands.flatMap((band) => {
+    // Display-fraction geometry for the bands the user is currently editing.
+    // Committed bands drive the denoise worker; `pendingBands` drives the
+    // visible overlays so several staged edits can be reviewed before commit.
+    // The top of the graphic is the highest analysed frequency, so a band's
+    // high edge is its smaller fraction.
+    const drawnBands = pendingBands.flatMap((band, index) => {
         const highFraction = scale.displayFractionAtFrequency(band.highHz);
         const lowFraction = scale.displayFractionAtFrequency(band.lowHz);
 
@@ -527,7 +634,7 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
             return [];
         }
 
-        return [{ id: band.id, top: Math.min(highFraction, lowFraction), bottom: Math.max(highFraction, lowFraction) }];
+        return [{ id: `${band.id}-${index}`, top: Math.min(highFraction, lowFraction), bottom: Math.max(highFraction, lowFraction) }];
     });
 
     return (
@@ -547,7 +654,7 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                         aria-label='Draw the frequency bands to keep on the spectrogram'
                         onClick={() => toggleBandTool('draw')}
                     >
-                        {activeBandTool === 'draw' ? <SquareCheckBig aria-hidden='true' /> : <SquareDashedPlus aria-hidden='true' />}
+                        {activeBandTool === 'draw' ? <SquareCheckBig aria-hidden='true' /> : <SquarePlus aria-hidden='true' />}
                     </button>
                     <button
                         type='button'
@@ -558,7 +665,7 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                         aria-label='Draw over existing bands to remove them from the spectrogram'
                         onClick={() => toggleBandTool('erase')}
                     >
-                        {activeBandTool === 'erase' ? <SquareCheckBig aria-hidden='true' /> : <SquareDashedX aria-hidden='true' />}
+                        {activeBandTool === 'erase' ? <SquareCheckBig aria-hidden='true' /> : <SquareMinus aria-hidden='true' />}
                     </button>
                     <button
                         type='button'
@@ -575,6 +682,7 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
             </div>
             <div className={styles.spectrogramRow}>
                 <div
+                    ref={graphicRef}
                     className={`${styles.spectrogram} ${activeBandTool ? styles.spectrogramBandDrawing : ''}`}
                     onClick={handleSpectrogramClick}
                     onPointerDown={handleBandPointerDown}
@@ -587,21 +695,24 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                     <div data-trim-mask className={styles.trimMask} style={{ left: 0, width: `${startPercent}%` }} aria-hidden='true' />
                     <div data-trim-mask className={styles.trimMask} style={{ left: `${endPercent}%`, width: `${Math.max(0, 100 - endPercent)}%` }} aria-hidden='true' />
                     <div ref={playbackProgressRef} className={`${styles.playbackProgress} ${isPlaying ? styles.playbackProgressVisible : ''}`} aria-hidden='true' />
-                    {/* Clip length between the two crop-line badges; rendered
-                        before the handles so the badges paint over it when the
-                        selection gets too narrow for it. Narrow crops wrap it
-                        onto a second row below the badges, and the narrowest
-                        crop re-orders the badges to start, clip length, stop. */}
+                    {/* Clip length between the two crop-line badges. The wrap
+                        arrangement is recomputed from the measured labels on
+                        every render (see pickCropLabelPlacement), so the pill
+                        drops to a row below the badges exactly when it would
+                        touch one, and lifts back the moment the handles are
+                        pulled apart. Only once the two badges themselves would
+                        touch does the end badge join the stack in the start
+                        handle, aligning all three timestamps under the start
+                        time. */}
                     <div
-                        className={styles.clipTimeLabel}
+                        className={`${styles.clipTimeLabel} ${cropLabelPlacement === 'inline' ? '' : styles.clipTimeLabelBelow} ${cropLabelPlacement === 'stacked' ? styles.clipTimeLabelStacked : ''}`}
                         style={{
                             left: `${startPercent}%`,
-                            width: `${Math.max(0, endPercent - startPercent)}%`,
-                            top: clipLengthBelowBadges && clipLengthRow ? '1.7rem' : undefined
+                            width: `${Math.max(0, endPercent - startPercent)}%`
                         }}
                         aria-hidden='true'
                     >
-                        <span className={styles.clipTimeLabelPill}><TimeLabel seconds={clipSeconds} /></span>
+                        <span className={styles.clipTimeLabelPill} ref={clipPillRef}><TimeLabel seconds={clipSeconds} /></span>
                     </div>
                     {/* The regions outside the keep bands are dimmed whenever
                         a band tool is armed (so a drag reads as "keep this,
@@ -611,7 +722,7 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                     {displayGaps(drawnBands).map((gap, index) => (
                         <div
                             key={`gap-${index}`}
-                            className={`${styles.bandDimMask} ${denoiseIntensity === 0.5 ? styles.bandDimMaskPartial : ''} ${denoiseIntensity === 1 ? styles.bandDimMaskFull : ''} ${activeBandTool === 'erase' ? styles.bandDimMaskEraseActive : ''}`}
+                            className={`${styles.bandDimMask} ${denoiseIntensity === 0.5 ? styles.bandDimMaskPartial : ''} ${denoiseIntensity === 1 ? styles.bandDimMaskFull : ''}`}
                             style={{
                                 top: `${gap.top * 100}%`,
                                 height: `${(gap.bottom - gap.top) * 100}%`,
@@ -632,7 +743,7 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                     {drawnBands.map((band) => (
                         <div
                             key={band.id}
-                            className={styles.keepBand}
+                            className={`${styles.keepBand} ${activeBandTool === 'draw' || activeBandTool === 'erase' ? styles.keepBandActive : ''}`}
                             style={{ top: `${band.top * 100}%`, height: `${(band.bottom - band.top) * 100}%` }}
                             aria-hidden='true'
                         />
@@ -657,8 +768,13 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                         onPointerDown={(event) => handleTrimPointer('start', event, { start: currentStart, end: currentEnd })}
                         onKeyDown={(event) => handleTrimKeyDown('start', event)}
                     >
-                        <span className={`${styles.trimBadge} ${clipLengthRow ? styles.trimBadgeAbove : ''} ${styles.trimBadgeStart}`} aria-hidden='true'><TimeLabel seconds={currentStart} /></span>
+                        <span className={`${styles.trimBadge} ${styles.trimBadgeStart}`} ref={startBadgeRef} aria-hidden='true'><TimeLabel seconds={currentStart} /></span>
                         <SkipBack className={styles.trimIcon} aria-hidden='true' />
+                        {/* Narrowest crop: stack the end badge in the start
+                            handle so all three timestamps align under it. */}
+                        {cropLabelPlacement === 'stacked' && (
+                            <span className={`${styles.trimBadge} ${styles.trimBadgeBelow}`} ref={stackedEndBadgeRef} aria-hidden='true'><TimeLabel seconds={currentEnd} /></span>
+                        )}
                     </div>
                     <div
                         className={`${styles.trimHandle} ${styles.trimHandleEnd}`}
@@ -673,7 +789,9 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                         onPointerDown={(event) => handleTrimPointer('end', event, { start: currentStart, end: currentEnd })}
                         onKeyDown={(event) => handleTrimKeyDown('end', event)}
                     >
-                        <span className={`${styles.trimBadge} ${clipLengthRow ? styles.trimBadgeAbove : ''} ${styles.trimBadgeEnd}`} aria-hidden='true'><TimeLabel seconds={currentEnd} /></span>
+                        {cropLabelPlacement !== 'stacked' && (
+                            <span className={`${styles.trimBadge} ${styles.trimBadgeEnd}`} ref={endBadgeRef} aria-hidden='true'><TimeLabel seconds={currentEnd} /></span>
+                        )}
                         <SkipForward className={styles.trimIcon} aria-hidden='true' />
                     </div>
                     {denoisingBusy && (
@@ -690,12 +808,19 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                     )}
                 </div>
                 <div className={styles.frequencyAxis}>
-                    {/* The drawn bands' frequency range labels, placed on the
-                        scale at the band's edges: the stop at the band's top
-                        edge, the range label across its middle, and the start
-                        at its bottom edge. */}
+                    {/* The drawn bands light up their covered range on the
+                        scale, with the stop frequency at the band's top edge
+                        and the start frequency at its bottom edge. Both the
+                        shade and the edges recalculate as bands are staged. */}
                     {frequencyAxis.bandLabels.map((label) => (
                         <div key={label.bandId} className={styles.bandAxisLabel} aria-hidden='true'>
+                            <div
+                                className={styles.bandAxisLabelShade}
+                                style={{
+                                    top: `${label.topOffset}%`,
+                                    height: `${Math.max(0, label.bottomOffset - label.topOffset)}%`
+                                }}
+                            />
                             <span
                                 className={styles.bandAxisLabelEdge}
                                 style={{
@@ -705,14 +830,6 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                             >
                                 {label.stopText}
                             </span>
-                            {label.rangeText && (
-                                <span
-                                    className={styles.bandAxisLabelRange}
-                                    style={{ top: `${label.midOffset}%`, transform: 'translateY(-50%)' }}
-                                >
-                                    {label.rangeText}
-                                </span>
-                            )}
                             <span
                                 className={styles.bandAxisLabelEdge}
                                 style={{

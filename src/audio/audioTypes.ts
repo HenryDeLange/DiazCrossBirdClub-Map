@@ -48,23 +48,20 @@ export type FrequencyAxis = {
     // Unit shared by every tick, rendered once above the spectrogram.
     unit: string;
     ticks: FrequencyLabel[];
-    // Keep-band edge/middle labels placed inside the axis column at the drawn
-    // bands' frequencies, in the same offset space as the ticks.
+    // Keep-band edge labels and shaded range placed inside the axis column at
+    // the drawn bands' frequencies, in the same offset space as the ticks.
     bandLabels: BandScaleLabel[];
 };
 
 // A drawn band's frequency range shown on the scale column beside the
 // spectrogram: two edge labels (the band's stop and start) aligned with the
-// band's edges on the scale, plus the range label across its middle when the
-// band is tall enough to hold it.
+// band's edges on the scale, plus a muted blue shaded strip between them.
 export type BandScaleLabel = {
     bandId: string;
     // Percentage offsets from the top of the graphic, in the same space as
     // the FrequencyLabel ticks.
     topOffset: number;
     bottomOffset: number;
-    midOffset: number;
     stopText: string;
     startText: string;
-    rangeText: string;
 };

@@ -207,19 +207,26 @@
     white-space: nowrap;
 }
 
-/* A drawn band's frequency range drawn inside the axis column: the stop at
-   the band's top edge, the range label across its middle, and the start at
-   its bottom edge — each aligned with the band's edge at that position. */
+/* A drawn band's frequencies drawn inside the axis column: a very muted blue
+   shade marks the range the band covers, with the stop label at the band's
+   top edge and the start at its bottom edge, aligned to the scale's left. */
 .bandAxisLabel {
     position: absolute;
     inset: 0;
     pointer-events: none;
 }
 
-.bandAxisLabelEdge,
-.bandAxisLabelRange {
+.bandAxisLabelShade {
     position: absolute;
-    right: 0.12rem;
+    left: 0;
+    right: 0;
+    background: color-mix(in srgb, var(--action-color) 12%, transparent);
+    pointer-events: none;
+}
+
+.bandAxisLabelEdge {
+    position: absolute;
+    left: 0.12rem;
     padding: 0 0.1rem;
     border-radius: 0.15rem;
     background: color-mix(in srgb, var(--panel-bg) 82%, transparent);
@@ -228,13 +235,8 @@
     font-weight: 700;
     line-height: 1.25;
     font-variant-numeric: tabular-nums;
-    text-align: right;
+    text-align: left;
     white-space: nowrap;
-}
-
-.bandAxisLabelRange {
-    color: var(--drawer-muted);
-    font-weight: 600;
 }
 
 .spectrogramCanvas {
@@ -355,9 +357,9 @@
 
 .trimBadgeStart { left: 0.3rem; }
 .trimBadgeEnd { right: 0.3rem; }
-/* On very narrow crops the badges step below the wrapped clip-length pill so
-   the reading order stays start, clip length, stop with nothing overlapping. */
-.trimBadgeAbove { top: 3rem; }
+/* Narrowest crops render the end badge inside the start handle, stacked below
+   the wrapped clip-length pill so all three timestamps align in one column. */
+.trimBadgeBelow { top: 3rem; left: 0.3rem; }
 
 /* Clip length shown between the two crop-line badges, at badge height. The
    inner pill carries the same background as the crop badges; the badges paint
@@ -369,6 +371,18 @@
     align-items: flex-start;
     justify-content: center;
     pointer-events: none;
+}
+
+/* When the gap is too tight for the pill, the clip length drops to its own
+   row below the badges. Must follow .clipTimeLabel so the top override wins
+   at equal specificity. */
+.clipTimeLabelBelow { top: 1.7rem; }
+
+/* Narrowest crop: the pill leaves the centred position and joins the badges
+   in the one column under the start time. */
+.clipTimeLabelStacked {
+    justify-content: flex-start;
+    padding-left: 0.3rem;
 }
 
 .clipTimeLabelPill {
@@ -404,18 +418,9 @@
 .bandDimMaskFull {
     background: var(--spectrogram-dim);
 }
-/* While erasing, the regions the drag will cut carry a red tint so they read
-   as "frequencies being removed". */
-.bandDimMaskEraseActive {
-    background: color-mix(in srgb, var(--danger-color, #d64545) 45%, var(--spectrogram-dim));
-}
-
-/* One drawn keep band: a full-width strip marked only by its dashed edges,
-   because the band is a frequency range and time stays governed by the trim
-   handles. The kept strip itself stays uncoloured — the colour sits on the
-   dimmed regions outside the band instead. Inert overlay: bands are removed
-   with the erase tool, so clicks pass straight through to the graphic's seek
-   gesture. */
+/* One drawn keep band: a full-width strip marked by its dashed edges. While a
+   band tool is armed, existing keep strips carry a light blue fill so they read
+   as selected without being re-coloured by the erase interaction. */
 .keepBand {
     position: absolute;
     left: 0;
@@ -426,40 +431,22 @@
     pointer-events: none;
 }
 
-/* The box under the pointer while it is being dragged: a keep band being
-   drawn (action colour outside the box) or, while erasing, a red box that
-   marks the frequencies its drag will remove. */
-.keepBandDraft {
-    background: transparent;
-    border: 1.5px solid var(--action-color);
-}
-.keepBandDraft::before,
-.keepBandDraft::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 100vmax;
-    pointer-events: none;
-}
-.keepBandDraft::before {
-    right: 100%;
-    background: color-mix(in srgb, var(--action-color) 30%, transparent);
-}
-.keepBandDraft::after {
-    left: 100%;
-    background: color-mix(in srgb, var(--action-color) 30%, transparent);
+.keepBandActive {
+    background: color-mix(in srgb, var(--action-color) 22%, transparent);
 }
 
-/* Erasing: a solid red box marking the band that will be drawn. */
+/* The box under the pointer while it is being dragged: filled blue while a
+   band is being added. The fill marks only the dragged range — everything
+   outside keeps its own colour (dimmed gap, blue-filled existing bands). */
+.keepBandDraft {
+    background: color-mix(in srgb, var(--action-color) 22%, transparent);
+    border: 1.5px solid var(--action-color);
+}
+
+/* Erasing: the same box turns red to mark the range that will be cut. */
 .keepBandDraftErasing {
     border-color: var(--danger-color, #d64545);
-    background: color-mix(in srgb, var(--danger-color, #d64545) 20%, transparent);
-}
-/* Outside the erase box the muted region carries a light red tint. */
-.keepBandDraftErasing::before,
-.keepBandDraftErasing::after {
-    background: color-mix(in srgb, var(--danger-color, #d64545) 18%, transparent);
+    background: color-mix(in srgb, var(--danger-color, #d64545) 22%, transparent);
 }
 
 /* Purpose icon at the foot of each trim handle, in a round badge so it reads

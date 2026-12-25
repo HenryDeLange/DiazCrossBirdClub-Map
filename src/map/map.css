@@ -69,6 +69,36 @@
 @media (hover: hover) {
     .leaflet-control-zoom a:hover { color: var(--action-color) !important; }
 }
+
+/* Main map control sizing and spacing, scoped so the edit page keeps Leaflet defaults.
+   Control links are sized off --map-control-size minus the control's 2px borders on each
+   side, so zoom, locate, and layers all share one size at every breakpoint. */
+
+/* Keep every right-hand control on the same edge inset. Leaflet's default 10px corner
+   margins are overridden here so the controls also line up when --map-edge changes (mobile). */
+.main-map .leaflet-right .leaflet-control {
+    margin-right: var(--map-edge) !important;
+}
+.main-map .leaflet-top .leaflet-control {
+    margin-top: var(--map-edge) !important;
+}
+.main-map .leaflet-control-zoom {
+    /* Clear the legend footer with the shared gap; the corner keeps its edge margin. */
+    margin-top: 0 !important;
+    margin-bottom: var(--map-bottom-inset) !important;
+}
+.main-map .leaflet-control-zoom a {
+    width: calc(var(--map-control-size) - 4px);
+    height: calc(var(--map-control-size) - 4px);
+    line-height: calc(var(--map-control-size) - 4px);
+    font-size: calc(var(--map-control-size) * 0.52);
+}
+.main-map .leaflet-control-layers-toggle {
+    width: calc(var(--map-control-size) - 4px);
+    height: calc(var(--map-control-size) - 4px);
+    background-size: calc(var(--map-control-size) * 0.56);
+}
+
 .leaflet-control-layers-list label { color: var(--control-text); }
 .leaflet-control-layers-selector {
     width: 1rem;

@@ -34,6 +34,10 @@ export type AudioEditorState = {
     // Frequency bands the user drew on the spectrogram to keep, sorted by
     // lowHz and never overlapping (draws merge, erases cut).
     keepBands: KeepBand[];
+    // Visual band set while band editing is in progress; committing it is a
+    // separate action so processing does not start mid-selection.
+    pendingBands: KeepBand[];
+    pendingBandsDirty: boolean;
     setTrimStart: (value: number) => void;
     setTrimEnd: (value: number) => void;
     stopPreview: () => void;
@@ -41,6 +45,7 @@ export type AudioEditorState = {
     cycleDenoiseIntensity: () => void;
     addKeepBand: (lowHz: number, highHz: number) => void;
     removeBandRange: (lowHz: number, highHz: number) => void;
+    applyPendingKeepBands: () => void;
     seekTo: (seconds: number) => void;
     togglePlayback: () => Promise<void>;
     saveClip: () => Promise<void>;
@@ -82,16 +87,19 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
     // Clip-time position the preview should start (or continue) from when the
     // user clicks the spectrogram; consumed by the next playback start.
     const pendingSeekRef = useRef<number | null>(null);
-    // Frequency bands the user drew on the spectrogram to keep; adding the
-    // first one while the mute is off switches the intensity to half (see
-    // addKeepBand below). Bands are merged on draw and cut on erase, so the
-    // worker's blocked ranges never double-attenuate a shared edge.
+    // Frequency bands the user drew on the spectrogram to keep. These are the
+    // committed bands used by the denoise worker and playback. `pendingBands`
+    // is the visual preview while a band tool is active; it is only folded
+    // into `keepBands` when the user presses the checkmark.
     const [keepBands, setKeepBands] = useState<KeepBand[]>([]);
+    const [pendingBands, setPendingBands] = useState<KeepBand[]>([]);
+    const pendingBandsDirty = pendingBands.length !== keepBands.length
+        || pendingBands.some((band, index) => band.lowHz !== keepBands[index]?.lowHz || band.highHz !== keepBands[index]?.highHz);
     const clipSeconds = trimEnd - trimStart;
     const sampleRate = recording.buffer.sampleRate;
     // Frequency ranges the denoise worker must attenuate: the complement of
-    // the keep bands inside the analysed range. With no bands drawn this is
-    // empty and the worker passes the audio through untouched.
+    // the committed keep bands inside the analysed range. Pending band edits do
+    // not reach the worker until they are committed.
     const blockedBands = useMemo(
         () => blockedRangesOutsideKeepBands(keepBands, sampleRate),
         [keepBands, sampleRate]
@@ -107,13 +115,13 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
     );
 
     // Labelled frequency scale beside the spectrogram; ticks follow the same
-    // scale the rows are drawn through, and the drawn keep bands' stop/start
-    // edges are labelled on the same column.
+    // scale the rows are drawn through, while the band markers track the
+    // staged band set so they recalculate as soon as a band is drawn or cut.
     const frequencyAxis = useMemo(() => {
         const axis = buildFrequencyAxis(scale, sampleRate);
 
-        return { ...axis, bandLabels: buildBandScaleLabels(scale, keepBands) };
-    }, [keepBands, sampleRate, scale]);
+        return { ...axis, bandLabels: buildBandScaleLabels(scale, pendingBands) };
+    }, [pendingBands, sampleRate, scale]);
 
     const stopPreview = useCallback(() => {
         previewAudioRef.current?.pause();
@@ -132,29 +140,48 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
         setDenoiseIntensity((current) => denoiseIntensityNext(current));
     }, [stopPreview]);
 
-    // Both mutate the keep-band set mid-edit, so an in-flight preview of the
-    // old selection is stopped first. Draws merge into any band they touch.
-    // Adding the first band while the mute is off switches it on at half so
-    // the selection is audible immediately; cycling the button from there
-    // goes full → off → half. An explicit strength set before the draw stays.
+    // Both mutate the visual band set while a tool is armed, so an in-flight
+    // preview of the old selection is stopped first. Neither mutator processes
+    // the clip until the checkmark commits `pendingBands`.
     const addKeepBand = useCallback((lowHz: number, highHz: number) => {
         stopPreview();
-        const firstBand = keepBands.length === 0;
-        setKeepBands((current) => mergeKeepBands(current, lowHz, highHz));
+        setPendingBands((current) => {
+            const source = pendingBandsDirty ? current : keepBands;
 
-        if (firstBand && denoiseIntensity === 0) {
-            setDenoiseIntensity(0.5);
-        }
-    }, [denoiseIntensity, keepBands, stopPreview]);
+            return mergeKeepBands(source, lowHz, highHz);
+        });
+    }, [keepBands, pendingBandsDirty, stopPreview]);
 
     const removeBandRange = useCallback((lowHz: number, highHz: number) => {
         stopPreview();
-        setKeepBands((current) => {
-            const next = subtractRangesFromKeepBands(current, lowHz, highHz);
+        setPendingBands((current) => {
+            const source = pendingBandsDirty ? current : keepBands;
+            const next = subtractRangesFromKeepBands(source, lowHz, highHz);
 
-            return next ?? current;
+            return next ?? source;
         });
-    }, [stopPreview]);
+    }, [keepBands, pendingBandsDirty, stopPreview]);
+
+    // Applies the staged band edits, updates the axis markers, and only then
+    // lets the denoise pipeline/cache key follow the new committed selection.
+    // Adding the first band while the mute is off switches it on at half so
+    // the selection is audible immediately; cycling the button from there
+    // goes full → off → half. An explicit strength set before the commit stays.
+    const applyPendingKeepBands = useCallback(() => {
+        stopPreview();
+
+        if (!pendingBandsDirty) {
+            return;
+        }
+
+        const firstBand = keepBands.length === 0;
+        setKeepBands(pendingBands);
+        setPendingBands(pendingBands);
+
+        if (firstBand && denoiseIntensity === 0 && pendingBands.length > 0) {
+            setDenoiseIntensity(0.5);
+        }
+    }, [denoiseIntensity, keepBands.length, pendingBands, pendingBandsDirty, stopPreview]);
 
     const buildDenoiseRequest = useCallback((): { key: string; request: DenoiseJobRequest } | null => {
         const intensity = denoiseIntensity;
@@ -514,6 +541,8 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
         previewAudioRef,
         scale,
         keepBands,
+        pendingBands,
+        pendingBandsDirty,
         setTrimStart,
         setTrimEnd,
         stopPreview,
@@ -521,6 +550,7 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
         cycleDenoiseIntensity,
         addKeepBand,
         removeBandRange,
+        applyPendingKeepBands,
         seekTo,
         togglePlayback,
         saveClip
