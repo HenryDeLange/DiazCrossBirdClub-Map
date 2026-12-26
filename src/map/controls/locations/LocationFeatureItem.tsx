@@ -1,6 +1,7 @@
 import { MapPinned } from 'lucide-react';
 import { memo } from 'react';
 import { useMap } from 'react-leaflet';
+import { FeatureMeasurements } from '../../features/FeatureMeasurements';
 import { focusLocationGroup } from '../../locationUtils';
 import styles from './LocationFeatureDetails.module.css';
 import { getFeatureLink } from './locationFeatureUtils';
@@ -31,6 +32,7 @@ export const LocationFeatureItem = memo(function LocationFeatureItem({ item, onC
                 {feature.properties.description && (
                     <div className={styles.groupItemDescription}>{feature.properties.description}</div>
                 )}
+                <FeatureMeasurements feature={feature} />
                 <div className={styles.cardLinks}>
                     {linkWeb && (
                         <a href={linkWeb} target='_blank' rel='noreferrer'>Website</a>

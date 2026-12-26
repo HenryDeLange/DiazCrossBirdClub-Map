@@ -2,7 +2,8 @@ import * as geojson from 'geojson';
 import { Layer } from 'leaflet';
 import type { FeatureProps } from '../geojson/types';
 import styles from './featurePopup.module.css';
-import { escapeHtml, getSafeExternalUrl } from './htmlUtils';
+import { formatFeatureMeasurements, getFeatureMeasurements } from './geometryMeasurements';
+import { escapeHtml } from './htmlUtils';
 
 export function onEachFeatureShowPopup(
     feature: geojson.Feature<geojson.Geometry, FeatureProps>,
@@ -14,20 +15,30 @@ export function onEachFeatureShowPopup(
         return;
     }
 
-    const links = [
-        createExternalLink('Website', feature.properties.linkWeb),
-        createExternalLink('Google Maps', feature.properties.linkMap),
-        createExternalLink('DCBC Doc', feature.properties.linkDocument)
-    ].filter((link): link is string => link !== null);
-    const linkMarkup = links.length > 0 ? `<div class='${styles.links}'>${links.join(`<span class="${styles.separator}">•</span>`)}</div>` : '';
+    const isMeasurable = feature.geometry.type.includes('Line') || feature.geometry.type.includes('Polygon');
+    const measurementsMarkup = isMeasurable
+        ? `<span class='${styles.measurements}' data-measurements aria-hidden='true'>…</span>`
+        : '';
 
     layer.bindPopup(`
         <div class='${styles.content}'>
             <button class='${styles.title}' type='button'>${escapeHtml(feature.properties.name ?? '')}</button>
             <div class='${styles.description}'>${escapeHtml(feature.properties.description ?? '')}</div>
-            ${linkMarkup}
+            ${measurementsMarkup}
         </div>
     `);
+
+    if (isMeasurable) {
+        layer.on('popupopen', (event) => {
+            getFeatureMeasurements(feature).then((measurements) => {
+                const element = event.popup.getElement()?.querySelector<HTMLElement>('[data-measurements]');
+                const text = formatFeatureMeasurements(measurements);
+                if (element && text) {
+                    element.textContent = text;
+                }
+            });
+        });
+    }
 
     if (onTitleClick && feature.properties.name) {
         layer.on('popupopen', (event) => {
@@ -39,13 +50,3 @@ export function onEachFeatureShowPopup(
     }
 }
 
-function createExternalLink(label: string, value: string | undefined): string | null {
-    if (!value) {
-        return null;
-    }
-
-    const safeUrl = getSafeExternalUrl(value);
-    return safeUrl
-        ? `<a class='${styles.link}' href='${escapeHtml(safeUrl)}' target='_blank' rel='noreferrer'>${label}</a>`
-        : null;
-}
