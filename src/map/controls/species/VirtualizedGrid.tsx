@@ -78,19 +78,6 @@ export function VirtualizedGrid<T>({
         overscan: 1
     });
 
-    // A column change regroups every row, so measured heights no longer apply.
-    useEffect(() => {
-        rowVirtualizer.measure();
-    }, [columns, rowVirtualizer]);
-
-    // Fetching more items must not discard measured heights (the default
-    // measure() clears the cache, leaving rows at estimates until they are
-    // scrolled out of view and remounted). Keep measurements, letting only
-    // genuinely new rows fall back to the estimate.
-    useEffect(() => {
-        rowVirtualizer.measure({ keepMeasured: true });
-    }, [items, rowVirtualizer]);
-
     // Keep the item at the top of the viewport in place when items or columns
     // change (e.g. a fetched page re-sorts the list). Anchor by item key rather
     // than row key, since insertions shift which items start each row.
@@ -135,9 +122,11 @@ export function VirtualizedGrid<T>({
 
     useLayoutEffect(() => {
         const previous = previousLayoutRef.current;
-        const layoutChanged = previous.items !== items || previous.columns !== columns;
-        const sameOrder = previous.columns === columns
-            && previous.items !== items
+        const columnsChanged = previous.columns !== columns;
+        const itemsChanged = previous.items !== items;
+        const layoutChanged = itemsChanged || columnsChanged;
+        const sameOrder = !columnsChanged
+            && itemsChanged
             && isSameOrderUpdate(previous.items, items, getItemKey);
         previousLayoutRef.current = { items, columns };
         if (!layoutChanged) {
@@ -145,10 +134,17 @@ export function VirtualizedGrid<T>({
             return;
         }
 
-        // Measure the newly rendered rows before computing any restore target;
-        // otherwise the virtualizer snapshot still holds estimates for rows
-        // that were off-screen during the previous render.
-        rowVirtualizer.measure({ keepMeasured: true });
+        // A column change regroups every row, so measured heights no longer
+        // apply: clear them here, before any restore target is computed.
+        // Fetching more items must not discard measured heights, so keep
+        // them, letting only genuinely new rows fall back to the estimate.
+        // Doing this in the layout effect (not a passive effect after
+        // render) ensures the restore below uses the fresh sizes.
+        if (columnsChanged) {
+            rowVirtualizer.measure();
+        } else {
+            rowVirtualizer.measure({ keepMeasured: true });
+        }
 
         if (sameOrder) {
             // Items kept their positions (a page appended below, or in-place

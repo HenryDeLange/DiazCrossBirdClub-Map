@@ -74,7 +74,10 @@ type OccurrenceDrawerProps = {
 const fetchBatchSize = 300;
 const earliestYear = 1970;
 const futureYearCount = 5;
-const undatedScanLimit = 10_000;
+// GBIF serves at most the first 100,000 offset records of a search; stay
+// within that bound when paging a single busy day or scanning undated data.
+const maximumFetchOffset = 100_000;
+const undatedScanLimit = 100_000;
 const inatGbifDatasetKey = '50c9509d-22c7-4a22-a47d-8c48425ef4a7';
 const observationPhotosOnlyStorageKey = 'observationPhotosOnly';
 const observationAudioOnlyStorageKey = 'observationAudioOnly';
@@ -306,7 +309,6 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
                     }
                 }
                 const leaf = plan.nextLeaf;
-                plan.nextLeaf = null;
                 const batch = await fetchDateWindow(
                     controller,
                     leaf,
@@ -318,6 +320,11 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
                 if (controller.signal.aborted) {
                     return 0;
                 }
+                // Only clear the leaf once its fetch succeeded; if the fetch
+                // threw, the leaf stays queued so a retry resumes it. The
+                // fetch only merges its seen keys on success, so no rows are
+                // lost or double-counted across the retry.
+                plan.nextLeaf = null;
                 if (batch.length > 0) {
                     setOccurrences((current) => [...current, ...batch]);
                     return batch.length;
@@ -1158,7 +1165,9 @@ async function findNextLoadLeaf(
         // Finish sub-windows queued by an earlier split before moving on to
         // older years, so no part of a split window is ever skipped.
         while (plan.pendingWindows.length > 0) {
-            const next = plan.pendingWindows.shift();
+            // Peek rather than shift: if probing or refining throws, the
+            // window stays at the head of the queue so a retry resumes it.
+            const next = plan.pendingWindows[0];
             if (!next) {
                 break;
             }
@@ -1167,12 +1176,20 @@ async function findNextLoadLeaf(
                 return null;
             }
             if (count === 0) {
+                plan.pendingWindows.shift();
                 continue;
             }
+            const pendingLengthBeforeRefine = plan.pendingWindows.length;
             const leaf = await refineWindow(controller, fetchOccurrencePage, plan, next.start, next.end, count);
             if (controller.signal.aborted) {
                 return null;
             }
+            plan.pendingWindows.shift();
+            // refineWindow appended the window's older sub-windows at the
+            // end of the queue; move them ahead of the older windows that
+            // were already queued so newest-first order is preserved.
+            const appended = plan.pendingWindows.splice(pendingLengthBeforeRefine - 1);
+            plan.pendingWindows.unshift(...appended);
             if (leaf) {
                 return leaf;
             }
@@ -1186,7 +1203,6 @@ async function findNextLoadLeaf(
             if (plan.probedWindows.has(key)) {
                 continue;
             }
-            plan.probedWindows.add(key);
             const count = await probeWindowCount(controller, fetchOccurrencePage, start, end);
             if (controller.signal.aborted) {
                 return null;
@@ -1199,6 +1215,9 @@ async function findNextLoadLeaf(
             if (controller.signal.aborted) {
                 return null;
             }
+            // Mark the year only once its probe and refinement completed; if
+            // a request threw, a retry must be able to probe it again.
+            plan.probedWindows.add(key);
             if (leaf) {
                 return leaf;
             }
@@ -1343,8 +1362,12 @@ async function fetchDateWindow(
     audioOnly: boolean
 ): Promise<Occurrence[]> {
     const collected: Occurrence[] = [];
+    // Buffer keys seen during this fetch so a failure part-way through does
+    // not mark rows as seen that were never appended: the retry re-fetches the
+    // window from offset 0 and the keys only merge into the plan on success.
+    const fetchedKeys = new Set<number>();
     let offset = 0;
-    while (!controller.signal.aborted) {
+    while (!controller.signal.aborted && offset < maximumFetchOffset) {
         const page = await fetchOccurrencePage(controller, {
             eventDate: `${window.start},${window.end}`,
             limit: fetchBatchSize,
@@ -1355,8 +1378,8 @@ async function fetchDateWindow(
             break;
         }
         for (const occurrence of results) {
-            if (!plan.seenKeys.has(occurrence.key)) {
-                plan.seenKeys.add(occurrence.key);
+            if (!plan.seenKeys.has(occurrence.key) && !fetchedKeys.has(occurrence.key)) {
+                fetchedKeys.add(occurrence.key);
                 if (isEligibleForMedia(occurrence, photosOnly, audioOnly)) {
                     collected.push(occurrence);
                 }
@@ -1366,6 +1389,12 @@ async function fetchDateWindow(
         if (page.endOfRecords === true || offset >= (page.count ?? 0)) {
             break;
         }
+    }
+    if (controller.signal.aborted) {
+        return [];
+    }
+    for (const key of fetchedKeys) {
+        plan.seenKeys.add(key);
     }
     return collected.sort(compareOccurrencesNewestFirst);
 }
@@ -1379,8 +1408,11 @@ async function loadUndatedOccurrences(
     photosOnly: boolean,
     audioOnly: boolean
 ): Promise<number> {
-    plan.undatedScanned = true;
     const collected: Occurrence[] = [];
+    // Buffer keys seen during this scan so a failure part-way through does
+    // not mark rows as seen that were never appended: the retry rescans from
+    // offset 0 and the keys only merge into the plan on success.
+    const scannedKeys = new Set<number>();
     let offset = 0;
     while (!controller.signal.aborted && offset < undatedScanLimit) {
         const page = await fetchOccurrencePage(controller, {
@@ -1392,8 +1424,8 @@ async function loadUndatedOccurrences(
             break;
         }
         for (const occurrence of results) {
-            if (!plan.seenKeys.has(occurrence.key)) {
-                plan.seenKeys.add(occurrence.key);
+            if (!plan.seenKeys.has(occurrence.key) && !scannedKeys.has(occurrence.key)) {
+                scannedKeys.add(occurrence.key);
                 if (isUndatedOccurrence(occurrence)
                     && isEligibleForMedia(occurrence, photosOnly, audioOnly)) {
                     collected.push(occurrence);
@@ -1408,6 +1440,12 @@ async function loadUndatedOccurrences(
     if (controller.signal.aborted) {
         return 0;
     }
+    for (const key of scannedKeys) {
+        plan.seenKeys.add(key);
+    }
+    // Mark scanned only after the scan completed; if a request threw, the
+    // catch in loadPage retries and the undated records must be rescanned.
+    plan.undatedScanned = true;
     if (collected.length > 0) {
         appendOccurrences(collected);
         return collected.length;
