@@ -288,6 +288,7 @@ export default defineConfig(({ mode }) => {
     build: {
         chunkSizeWarningLimit: 600,
         rolldownOptions: {
+            checks: { bundlerTimings: false },
             output: {
                 codeSplitting: {
                     groups: [
