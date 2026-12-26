@@ -536,7 +536,7 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
                                     rowClassName={styles.virtualGridRow}
                                     minItemWidth={192}
                                     gap={16}
-                                    estimateRowSize={270}
+                                    estimateRowSize={(columnWidth) => Math.max(160, columnWidth) + 86}
                                     getItemKey={(speciesCount, index) => `${speciesCount.taxon.id ?? index}_${speciesCount.taxon.name}`}
                                     renderItem={(speciesCount) => (
                                     <INatSpeciesCard
@@ -559,7 +559,7 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
                                     rowClassName={styles.virtualGridRow}
                                     minItemWidth={192}
                                     gap={16}
-                                    estimateRowSize={270}
+                                    estimateRowSize={(columnWidth) => Math.max(160, columnWidth) + 86}
                                     getItemKey={(species) => species.speciesKey}
                                     renderItem={(species: GbifSpecies) => (
                                         <GBIFSpeciesCard

@@ -42,6 +42,15 @@ type OccurrencePage = {
     endOfRecords?: boolean;
 }
 
+type OccurrenceLoadPlan = {
+    total: number | null;
+    seenKeys: Set<number>;
+    probedWindows: Set<string>;
+    nextLeaf: DateWindow | null;
+    pendingWindows: DateWindow[];
+    undatedScanned: boolean;
+}
+
 type INatDetails = {
     quality_grade?: string;
     captive?: boolean;
@@ -62,8 +71,10 @@ type OccurrenceDrawerProps = {
     onClearSpeciesLayer: () => void;
 }
 
-const pageSize = 50;
-const maximumOffset = 100_000;
+const fetchBatchSize = 300;
+const earliestYear = 1970;
+const futureYearCount = 5;
+const undatedScanLimit = 10_000;
 const inatGbifDatasetKey = '50c9509d-22c7-4a22-a47d-8c48425ef4a7';
 const observationPhotosOnlyStorageKey = 'observationPhotosOnly';
 const observationAudioOnlyStorageKey = 'observationAudioOnly';
@@ -97,7 +108,6 @@ function getOccurrenceScopeDescription(scope: SelectedOccurrenceScope): string {
 export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBack, height, onHeightChange, activeSpeciesLayer, onShowSpeciesLayer, onClearSpeciesLayer }: Readonly<OccurrenceDrawerProps>) {
     const [occurrences, setOccurrences] = useState<Occurrence[]>([]);
     const [totalCount, setTotalCount] = useState<number | null>(null);
-    const [rawOffset, setRawOffset] = useState(0);
     const [endOfRecords, setEndOfRecords] = useState(false);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
@@ -121,7 +131,7 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
     const taxonQueueRef = useRef<number[]>([]);
     const taxonWorkersRef = useRef(0);
     const loadingRef = useRef(false);
-    const rawOffsetRef = useRef(0);
+    const planRef = useRef<OccurrenceLoadPlan | null>(null);
     const scrollRef = useRef<HTMLDivElement | null>(null);
     const gridScrollTopRef = useRef(0);
     const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -166,8 +176,7 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
                 : `https://www.gbif.org/occurrence/${selected.key}`
         };
     }, [selected, species]);
-    const limited = rawOffset >= maximumOffset && !endOfRecords;
-    const hasMore = !endOfRecords && !limited;
+    const hasMore = !endOfRecords;
 
     const processTaxonQueue = useCallback(function process(controller: AbortController) {
         while (!controller.signal.aborted && taxonWorkersRef.current < 6 && taxonQueueRef.current.length > 0) {
@@ -197,8 +206,50 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
         }
     }, []);
 
+    const fetchOccurrencePage = useCallback(async (
+        controller: AbortController,
+        options: { eventDate?: string; limit: number; offset: number }
+    ): Promise<OccurrencePage> => {
+        const params = new URLSearchParams({
+            taxonKey: String(species.gbifTaxonKey),
+            limit: String(options.limit),
+            offset: String(options.offset)
+        });
+        if (options.eventDate) {
+            params.set('eventDate', options.eventDate);
+        }
+        if (searchGeometry) {
+            params.set('geometry', searchGeometry);
+        } else if (searchGeoDistance) {
+            params.set('geoDistance', searchGeoDistance);
+        }
+        addGbifOccurrenceFilters(params);
+        if (source === 'inat') {
+            params.set('dataset_key', inatGbifDatasetKey);
+        }
+        if (photosOnly) {
+            params.set('mediaType', 'StillImage');
+        } else if (audioOnly) {
+            params.set('mediaType', 'Sound');
+        }
+        const response = await throttledFetchWithRetry(
+            `https://api.gbif.org/v1/occurrence/search?${params.toString()}`,
+            { signal: controller.signal },
+            'high'
+        );
+        if (!response.ok) {
+            throw new Error(`GBIF occurrence search failed with status ${response.status}`);
+        }
+        const page = await response.json() as OccurrencePage;
+        if (!Array.isArray(page.results) || typeof page.count !== 'number'
+            || page.results.some((item) => typeof item.key !== 'number')) {
+            throw new Error('GBIF occurrence search returned an invalid response.');
+        }
+        return page;
+    }, [audioOnly, photosOnly, searchGeoDistance, searchGeometry, source, species.gbifTaxonKey]);
+
     const loadPage = useCallback(async (): Promise<number> => {
-        if (loadingRef.current || !isOpen || rawOffsetRef.current >= maximumOffset) {
+        if (loadingRef.current || !isOpen) {
             return 0;
         }
         loadingRef.current = true;
@@ -207,57 +258,69 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
         setLoading(true);
         setError(false);
         try {
-            while (!controller.signal.aborted && rawOffsetRef.current < maximumOffset) {
-                const offset = rawOffsetRef.current;
-                const limit = Math.min(pageSize, maximumOffset - offset);
-                const params = new URLSearchParams({
-                    taxonKey: String(species.gbifTaxonKey),
-                    limit: String(limit),
-                    offset: String(offset)
-                });
-                if (searchGeometry) {
-                    params.set('geometry', searchGeometry);
-                } else if (searchGeoDistance) {
-                    params.set('geoDistance', searchGeoDistance);
+            if (!planRef.current) {
+                const totalPage = await fetchOccurrencePage(controller, { limit: 0, offset: 0 });
+                if (controller.signal.aborted || typeof totalPage.count !== 'number') {
+                    return 0;
                 }
-                addGbifOccurrenceFilters(params);
-                if (source === 'inat') {
-                    params.set('dataset_key', inatGbifDatasetKey);
+                planRef.current = {
+                    total: totalPage.count,
+                    seenKeys: new Set(),
+                    probedWindows: new Set(),
+                    nextLeaf: null,
+                    pendingWindows: [],
+                    undatedScanned: false
+                };
+                setTotalCount(totalPage.count);
+            }
+            const plan = planRef.current;
+            if (!plan) {
+                return 0;
+            }
+            while (!controller.signal.aborted) {
+                if (plan.total !== null && plan.seenKeys.size >= plan.total) {
+                    plan.nextLeaf = null;
+                    plan.undatedScanned = true;
+                    setEndOfRecords(true);
+                    return 0;
                 }
-                if (photosOnly) {
-                    params.set('mediaType', 'StillImage');
-                } else if (audioOnly) {
-                    params.set('mediaType', 'Sound');
+                if (plan.nextLeaf === null) {
+                    plan.nextLeaf = await findNextLoadLeaf(controller, plan, fetchOccurrencePage);
+                    if (controller.signal.aborted) {
+                        return 0;
+                    }
+                    if (plan.nextLeaf === null) {
+                        if (!plan.undatedScanned) {
+                            return loadUndatedOccurrences(
+                                controller,
+                                plan,
+                                fetchOccurrencePage,
+                                (batch) => setOccurrences((current) => [...current, ...batch]),
+                                () => setEndOfRecords(true),
+                                photosOnly,
+                                audioOnly
+                            );
+                        }
+                        setEndOfRecords(true);
+                        return 0;
+                    }
                 }
-                const response = await throttledFetchWithRetry(`https://api.gbif.org/v1/occurrence/search?${params.toString()}`, { signal: controller.signal }, 'high');
-                if (!response.ok) {
-                    throw new Error(`GBIF occurrence search failed with status ${response.status}`);
-                }
-                const page = await response.json() as OccurrencePage;
-                if (!Array.isArray(page.results) || typeof page.count !== 'number'
-                    || page.results.some((item) => typeof item.key !== 'number')) {
-                    throw new Error('GBIF occurrence search returned an invalid response.');
-                }
+                const leaf = plan.nextLeaf;
+                plan.nextLeaf = null;
+                const batch = await fetchDateWindow(
+                    controller,
+                    leaf,
+                    plan,
+                    fetchOccurrencePage,
+                    photosOnly,
+                    audioOnly
+                );
                 if (controller.signal.aborted) {
                     return 0;
                 }
-                const nextOffset = offset + page.results.length;
-                const finished = page.endOfRecords === true || page.results.length === 0
-                    || (page.endOfRecords === undefined && page.results.length < limit)
-                    || nextOffset >= page.count;
-                const eligible = page.results.filter((occurrence) => isEligibleGbifOccurrence(occurrence)
-                    && (!photosOnly || parseOccurrenceImages([occurrence]).length > 0)
-                    && (!audioOnly || parseOccurrenceAudios([occurrence]).length > 0));
-                rawOffsetRef.current = nextOffset;
-                setRawOffset(nextOffset);
-                setTotalCount(page.count);
-                setEndOfRecords(finished);
-                if (eligible.length > 0) {
-                    setOccurrences((current) => [...current, ...eligible].sort(compareOccurrencesNewestFirst));
-                    return eligible.length;
-                }
-                if (finished) {
-                    break;
+                if (batch.length > 0) {
+                    setOccurrences((current) => [...current, ...batch]);
+                    return batch.length;
                 }
             }
             return 0;
@@ -276,7 +339,7 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
                 }
             }
         }
-    }, [audioOnly, isOpen, photosOnly, searchGeoDistance, searchGeometry, source, species.gbifTaxonKey]);
+    }, [audioOnly, fetchOccurrencePage, isOpen, photosOnly]);
 
     useEffect(() => {
         if (!isOpen) {
@@ -454,13 +517,13 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
         }, { root, rootMargin: '0px 0px 400px 0px' });
         observer.observe(sentinel);
         return () => observer.disconnect();
-    }, [error, hasMore, isOpen, loadPage, loading, occurrences.length, rawOffset, viewMode]);
+    }, [error, hasMore, isOpen, loadPage, loading, occurrences.length, viewMode]);
 
     useEffect(() => {
-        if (isOpen && occurrences.length === 0 && rawOffset > 0 && hasMore && !loading && !error) {
+        if (isOpen && occurrences.length === 0 && hasMore && !loading && !error && totalCount !== null) {
             void loadPage();
         }
-    }, [error, hasMore, isOpen, loadPage, loading, occurrences.length, rawOffset]);
+    }, [error, hasMore, isOpen, loadPage, loading, occurrences.length, totalCount]);
 
     useEffect(() => {
         if (!isOpen || viewMode !== 'single' || !selected) {
@@ -554,12 +617,11 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
         requestRef.current?.abort();
         requestRef.current = null;
         loadingRef.current = false;
-        rawOffsetRef.current = 0;
+        planRef.current = null;
         gridScrollTopRef.current = 0;
         scrollRef.current?.scrollTo(0, 0);
         setOccurrences([]);
         setTotalCount(null);
-        setRawOffset(0);
         setEndOfRecords(false);
         setLoading(true);
         setError(false);
@@ -937,9 +999,7 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
                     </div>
                 )}
                 {!loading && !error && occurrences.length === 0 && (
-                    <div className={drawerStyles.empty}>{limited
-                        ? 'No eligible records were found within the first 100,000 GBIF records.'
-                        : photosOnly
+                    <div className={drawerStyles.empty}>{photosOnly
                             ? `No eligible observations with photos were found ${getOccurrenceScopeDescription(scope)}.`
                             : audioOnly
                                 ? `No eligible observations with audio were found ${getOccurrenceScopeDescription(scope)}.`
@@ -1011,7 +1071,7 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
                         rowClassName={`${speciesStyles.virtualGridRow} ${styles.observationGridRow}`}
                         minItemWidth={104}
                         gap={10}
-                        estimateRowSize={190}
+                        estimateRowSize={(columnWidth) => Math.max(88, columnWidth) + 62}
                         getItemKey={(occurrence) => occurrence.key}
                         renderItem={(occurrence, index) => {
                             const image = parseOccurrenceImages([occurrence])[0];
@@ -1063,10 +1123,9 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
                         }}
                     />
                 )}
-                {occurrences.length > 0 && (viewMode === 'grid' || error || limited) && (
+                {occurrences.length > 0 && (viewMode === 'grid' || error) && (
                     <div className={styles.more}>
                         {error && <span role='alert'>More records could not be loaded.</span>}
-                        {limited && <span>GBIF search is limited to the first 100,000 records.</span>}
                         {error && hasMore && <button type='button' className='drawer-header-action' disabled={loading} onClick={() => void loadPage()}>Retry</button>}
                         {viewMode === 'grid' && hasMore && !error && <div ref={sentinelRef} role='status'>{loading ? 'Loading observations...' : ''}</div>}
                     </div>
@@ -1074,6 +1133,287 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
             </div>
         </MapDrawer>
     );
+}
+
+type DateWindow = {
+    start: string;
+    end: string;
+    count: number;
+}
+
+type OccurrencePageFetcher = (
+    controller: AbortController,
+    options: { eventDate?: string; limit: number; offset: number }
+) => Promise<OccurrencePage>;
+
+// GBIF ignores sort parameters, so occurrences are fetched in descending
+// date windows and each window is sorted locally before appending. Existing
+// entries are never re-sorted, keeping already-visible rows in place.
+async function findNextLoadLeaf(
+    controller: AbortController,
+    plan: OccurrenceLoadPlan,
+    fetchOccurrencePage: OccurrencePageFetcher
+): Promise<DateWindow | null> {
+    while (!controller.signal.aborted) {
+        // Finish sub-windows queued by an earlier split before moving on to
+        // older years, so no part of a split window is ever skipped.
+        while (plan.pendingWindows.length > 0) {
+            const next = plan.pendingWindows.shift();
+            if (!next) {
+                break;
+            }
+            const count = await probeWindowCount(controller, fetchOccurrencePage, next.start, next.end);
+            if (controller.signal.aborted) {
+                return null;
+            }
+            if (count === 0) {
+                continue;
+            }
+            const leaf = await refineWindow(controller, fetchOccurrencePage, plan, next.start, next.end, count);
+            if (controller.signal.aborted) {
+                return null;
+            }
+            if (leaf) {
+                return leaf;
+            }
+        }
+        const currentYear = new Date().getUTCFullYear();
+        let foundCandidate = false;
+        for (let year = currentYear + futureYearCount; year >= earliestYear; year -= 1) {
+            const start = `${year}-01-01`;
+            const end = `${year}-12-31`;
+            const key = `${start},${end}`;
+            if (plan.probedWindows.has(key)) {
+                continue;
+            }
+            plan.probedWindows.add(key);
+            const count = await probeWindowCount(controller, fetchOccurrencePage, start, end);
+            if (controller.signal.aborted) {
+                return null;
+            }
+            if (count === 0) {
+                continue;
+            }
+            foundCandidate = true;
+            const leaf = await refineWindow(controller, fetchOccurrencePage, plan, start, end, count);
+            if (controller.signal.aborted) {
+                return null;
+            }
+            if (leaf) {
+                return leaf;
+            }
+            break;
+        }
+        if (!foundCandidate) {
+            return null;
+        }
+    }
+    return null;
+}
+
+async function refineWindow(
+    controller: AbortController,
+    fetchOccurrencePage: OccurrencePageFetcher,
+    plan: OccurrenceLoadPlan,
+    start: string,
+    end: string,
+    count: number
+): Promise<DateWindow | null> {
+    if (count <= fetchBatchSize) {
+        return { start, end, count };
+    }
+    const parts = splitWindow(start, end);
+    if (parts === null) {
+        return { start, end, count };
+    }
+    const first = parts[0];
+    if (!first) {
+        return null;
+    }
+    const firstCount = await probeWindowCount(controller, fetchOccurrencePage, first.start, first.end);
+    if (controller.signal.aborted) {
+        return null;
+    }
+    const leaf = firstCount === 0
+        ? null
+        : await refineWindow(controller, fetchOccurrencePage, plan, first.start, first.end, firstCount);
+    // Queue the remaining (older) parts only after the newest part has been
+    // fully resolved, so sub-windows queued by the recursion stay ahead of
+    // them in the queue.
+    plan.pendingWindows.push(...parts.slice(1));
+    return leaf;
+}
+
+async function probeWindowCount(
+    controller: AbortController,
+    fetchOccurrencePage: OccurrencePageFetcher,
+    start: string,
+    end: string
+): Promise<number> {
+    const page = await fetchOccurrencePage(controller, { eventDate: `${start},${end}`, limit: 0, offset: 0 });
+    return page.count ?? 0;
+}
+
+function splitWindow(start: string, end: string): DateWindow[] | null {
+    const startParts = start.split('-').map(Number);
+    const endParts = end.split('-').map(Number);
+    if (startParts.length !== 3 || endParts.length !== 3) {
+        return null;
+    }
+    const [startYear, startMonth, startDay] = startParts as [number, number, number];
+    const [endYear, endMonth, endDay] = endParts as [number, number, number];
+    if (startYear === endYear && startMonth === endMonth && startDay === endDay) {
+        return null;
+    }
+    const parts: DateWindow[] = [];
+    if (startYear === endYear && startMonth === endMonth) {
+        for (let day = startDay; day <= endDay; day += 1) {
+            const date = formatDate(startYear, startMonth, day);
+            parts.push({ start: date, end: date, count: 0 });
+        }
+        return parts.reverse();
+    }
+    if (startYear === endYear && startMonth < endMonth) {
+        parts.push({
+            start: formatDate(startYear, startMonth, startDay),
+            end: formatDate(startYear, startMonth, daysInMonth(startYear, startMonth)),
+            count: 0
+        });
+        for (let month = startMonth + 1; month < endMonth; month += 1) {
+            parts.push({
+                start: formatDate(startYear, month, 1),
+                end: formatDate(startYear, month, daysInMonth(startYear, month)),
+                count: 0
+            });
+        }
+        parts.push({
+            start: formatDate(startYear, endMonth, 1),
+            end: formatDate(startYear, endMonth, endDay),
+            count: 0
+        });
+        return parts.reverse();
+    }
+    if (startYear < endYear) {
+        parts.push({
+            start,
+            end: formatDate(startYear, 12, 31),
+            count: 0
+        });
+        for (let year = startYear + 1; year < endYear; year += 1) {
+            parts.push({
+                start: formatDate(year, 1, 1),
+                end: formatDate(year, 12, 31),
+                count: 0
+            });
+        }
+        parts.push({
+            start: formatDate(endYear, 1, 1),
+            end,
+            count: 0
+        });
+        return parts.reverse();
+    }
+    return null;
+}
+
+function formatDate(year: number, month: number, day: number): string {
+    return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function daysInMonth(year: number, month: number): number {
+    return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+function isUndatedOccurrence(occurrence: Occurrence): boolean {
+    return !getGbifDateTime(occurrence).date;
+}
+
+function isEligibleForMedia(occurrence: Occurrence, photosOnly: boolean, audioOnly: boolean): boolean {
+    return isEligibleGbifOccurrence(occurrence)
+        && (!photosOnly || parseOccurrenceImages([occurrence]).length > 0)
+        && (!audioOnly || parseOccurrenceAudios([occurrence]).length > 0);
+}
+
+async function fetchDateWindow(
+    controller: AbortController,
+    window: DateWindow,
+    plan: OccurrenceLoadPlan,
+    fetchOccurrencePage: OccurrencePageFetcher,
+    photosOnly: boolean,
+    audioOnly: boolean
+): Promise<Occurrence[]> {
+    const collected: Occurrence[] = [];
+    let offset = 0;
+    while (!controller.signal.aborted) {
+        const page = await fetchOccurrencePage(controller, {
+            eventDate: `${window.start},${window.end}`,
+            limit: fetchBatchSize,
+            offset
+        });
+        const results = page.results ?? [];
+        if (controller.signal.aborted || results.length === 0) {
+            break;
+        }
+        for (const occurrence of results) {
+            if (!plan.seenKeys.has(occurrence.key)) {
+                plan.seenKeys.add(occurrence.key);
+                if (isEligibleForMedia(occurrence, photosOnly, audioOnly)) {
+                    collected.push(occurrence);
+                }
+            }
+        }
+        offset += results.length;
+        if (page.endOfRecords === true || offset >= (page.count ?? 0)) {
+            break;
+        }
+    }
+    return collected.sort(compareOccurrencesNewestFirst);
+}
+
+async function loadUndatedOccurrences(
+    controller: AbortController,
+    plan: OccurrenceLoadPlan,
+    fetchOccurrencePage: OccurrencePageFetcher,
+    appendOccurrences: (occurrences: Occurrence[]) => void,
+    onComplete: () => void,
+    photosOnly: boolean,
+    audioOnly: boolean
+): Promise<number> {
+    plan.undatedScanned = true;
+    const collected: Occurrence[] = [];
+    let offset = 0;
+    while (!controller.signal.aborted && offset < undatedScanLimit) {
+        const page = await fetchOccurrencePage(controller, {
+            limit: fetchBatchSize,
+            offset
+        });
+        const results = page.results ?? [];
+        if (controller.signal.aborted || results.length === 0) {
+            break;
+        }
+        for (const occurrence of results) {
+            if (!plan.seenKeys.has(occurrence.key)) {
+                plan.seenKeys.add(occurrence.key);
+                if (isUndatedOccurrence(occurrence)
+                    && isEligibleForMedia(occurrence, photosOnly, audioOnly)) {
+                    collected.push(occurrence);
+                }
+            }
+        }
+        offset += results.length;
+        if (page.endOfRecords === true || offset >= (page.count ?? 0)) {
+            break;
+        }
+    }
+    if (controller.signal.aborted) {
+        return 0;
+    }
+    if (collected.length > 0) {
+        appendOccurrences(collected);
+        return collected.length;
+    }
+    onComplete();
+    return 0;
 }
 
 function OccurrenceGridImage({ image }: Readonly<{ image: SpeciesImage | undefined }>) {
