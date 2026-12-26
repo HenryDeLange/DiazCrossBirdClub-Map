@@ -310,7 +310,7 @@ export default function BirdingMap() {
         speciesLayerMatchControllerRef.current = null;
         setActiveSpeciesLayer(null);
         setSpeciesLayerNotice(null);
-        if (openDrawerRef.current === 'occurrence') {
+        if (openDrawerRef.current === 'inat' || openDrawerRef.current === 'occurrence') {
             closeDrawer();
         }
     }, [closeDrawer]);

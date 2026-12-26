@@ -140,7 +140,7 @@ export function applyGainInPlace(buffer: AudioBuffer, gain: number): void {
 // denoiseWorker/bandRejectFilterChannels below, so the call itself stands out
 // when it is played back or downloaded. It runs on plain sample arrays so it
 // can also run inside the denoise worker.
-const DENOISE_FFT_SIZE = 1024;
+const DENOISE_FFT_SIZE = 2048;
 
 const denoiseHann = (() => {
     const window = new Float32Array(DENOISE_FFT_SIZE);
@@ -175,7 +175,11 @@ function buildBandRejectGain(sampleRate: number, size: number, blocked: Frequenc
 
         const loBin = Math.max(0, Math.floor(lowHz / binHz));
         const hiBin = Math.min(nyquistBin, Math.ceil(highHz / binHz));
-        const transition = Math.max(4, Math.round((hiBin - loBin) * 0.1));
+        // Fixed-width edges: a transition proportional to the blocked range
+        // would fade far into the neighbouring keep band (a 6-24 kHz block
+        // fades ~1.8 kHz into a 2-6 kHz keep band). Half the range width keeps
+        // narrow blocks reaching zero in the middle.
+        const transition = Math.max(1, Math.min(8, Math.floor((hiBin - loBin + 1) / 2)));
 
         for (let bin = Math.max(0, loBin - transition); bin <= Math.min(nyquistBin, hiBin + transition); bin += 1) {
             let contribution = 0;
@@ -201,8 +205,8 @@ function buildBandRejectGain(sampleRate: number, size: number, blocked: Frequenc
 // adaptive noise estimate can).
 //
 // Implemented as STFT band-reject: sqrt-Hann analysis and synthesis windows at
-// 75% overlap (their product is Hann squared, which overlap-adds to a constant
-// 1.5, matching the inverse transform's size scaling), a per-bin gain curve of
+// 75% overlap (their product is Hann, which overlap-adds to a constant 2.0,
+// matching the inverse transform's size scaling), a per-bin gain curve of
 // zeros inside the blocked ranges, and overlap-add resynthesis. A full window
 // of zero padding on each side keeps the clip edges from fading. `mix`
 // crossfades the result with the raw input so the mute strengths (half or
@@ -229,7 +233,7 @@ export function bandRejectFilterChannels(
         analysisWindow[index] = Math.sqrt(denoiseHann[index]);
     }
 
-    const synthesisScale = 1 / (size * 1.5);
+    const synthesisScale = 1 / (size * 2);
     const sampleLength = channels[0].length;
     const pad = size;
     const paddedLength = sampleLength + 2 * pad;
@@ -263,9 +267,17 @@ export function bandRejectFilterChannels(
                 imag[bin] *= binGain;
             }
 
+            // Inverse transform: conjugate, run the forward FFT, conjugate
+            // back, and divide by size. A second forward FFT on its own
+            // time-reverses the frame instead of inverting it.
+            for (let index = 0; index < size; index += 1) {
+                imag[index] = -imag[index];
+            }
+
             fftInPlace(real, imag);
 
             for (let index = 0; index < size; index += 1) {
+                imag[index] = -imag[index];
                 filtered[start + index] += real[index] * analysisWindow[index] * synthesisScale;
             }
         }
