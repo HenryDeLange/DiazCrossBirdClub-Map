@@ -88,6 +88,14 @@
     font-weight: 650;
 }
 
+/* Transient recorder feedback (requesting / processing), sized like the
+   elapsed time but a step smaller and muted. */
+.recordStatus {
+    color: var(--drawer-muted);
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
 /* Header above the spectrogram: the total recording length on the left and
    the frequency unit on the right, aligned over the axis column. The clip
    length lives on the spectrogram itself, between the two crop-line badges. */
@@ -511,6 +519,42 @@
     .bandToolButtonActive:not(:disabled):hover { background: color-mix(in srgb, var(--action-color) 34%, transparent); color: var(--action-color); }
 }
 
+/* Linked toggle group for the band-mute strength: all three options share
+   one bordered row with dividers between them, at the same height as the
+   neighbouring icon buttons so the header stays a single row. */
+.bandMuteGroup {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: stretch;
+    border: 1px solid var(--control-border);
+    border-radius: 0.35rem;
+}
+.bandMuteSegment {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.25rem;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+.bandMuteSegment + .bandMuteSegment { border-left: 1px solid var(--control-border); }
+.bandMuteSegment:first-child { border-radius: 0.35rem 0 0 0.35rem; }
+.bandMuteSegment:last-child { border-radius: 0 0.35rem 0.35rem 0; }
+.bandMuteSegment svg { width: 1.05rem; height: 1.05rem; }
+.bandMuteSegment:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.bandMuteSegment:disabled { cursor: default; }
+.bandMuteSegmentActive {
+    background: color-mix(in srgb, var(--action-color) 22%, transparent);
+    color: var(--action-color);
+}
+@media (hover: hover) {
+    .bandMuteSegment:not(:disabled):hover { background: var(--button-hover); color: var(--action-color); }
+    .bandMuteSegmentActive:not(:disabled):hover { background: color-mix(in srgb, var(--action-color) 34%, transparent); color: var(--action-color); }
+}
+
 /* No min-width: the value sits right against the slider end instead of
    leaving a dead gap before it. */
 .controlValue {
@@ -587,16 +631,17 @@
     .sliderField input[type='range']:hover { border-color: var(--action-color); }
 }
 
-/* File name the download button will use, shown right below the spectrogram
-   graphic (before the volume slider) so the user knows what gets saved.
-   Aligned with the bottom-left corner of the spectrogram. */
+/* File name the download button will use, shown below the volume slider
+   (above the action buttons) so the user knows what gets saved. */
 .fileNameLine {
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 0.4rem;
-    margin-top: 0.3rem;
+    margin: 0.3rem auto 0;
     box-sizing: border-box;
     width: 100%;
+    max-width: 30rem;
     color: var(--drawer-muted);
     font-size: 0.72rem;
     font-variant-numeric: tabular-nums;
@@ -696,6 +741,13 @@
     0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, #b7791f 45%, transparent); }
     50% { box-shadow: 0 0 0 0.7rem transparent; }
 }
+
+/* Processing: keep the icon fully visible despite the disabled button and
+   spin it so the busy state reads at a glance. */
+.roundButton.roundButtonProcessing { opacity: 1; }
+.roundButtonProcessing svg { animation: spin 1.2s linear infinite; transform-origin: center; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
 
 .error {
     box-sizing: border-box;

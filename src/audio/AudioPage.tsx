@@ -1,4 +1,4 @@
-import { ArrowLeft, File } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { ClipControls } from './ClipControls';
 import { getBasePathname } from '../appRouting';
 import { MicrophonePermissionDialog } from './MicrophonePermissionDialog';
@@ -43,7 +43,7 @@ function AudioEditorRecording({ recording, onRerecord }: Readonly<AudioEditorRec
                 scale={editor.scale}
                 previewAudioRef={editor.previewAudioRef}
                 denoiseIntensity={editor.denoiseIntensity}
-                onCycleDenoiseIntensity={editor.cycleDenoiseIntensity}
+                onDenoiseIntensityChange={editor.selectDenoiseIntensity}
                 pendingBands={editor.pendingBands}
                 pendingBandsDirty={editor.pendingBandsDirty}
                 onKeepBandAdd={editor.addKeepBand}
@@ -55,14 +55,8 @@ function AudioEditorRecording({ recording, onRerecord }: Readonly<AudioEditorRec
                 onSeek={editor.seekTo}
             />
 
-            {/* File name preview below the spectrogram graphic, above the
-                volume slider, aligned with its bottom-left corner. */}
-            <div className={styles.fileNameLine}>
-                <File className={styles.controlIcon} aria-hidden='true' />
-                <span className={styles.fileNameText}>{clipFileName(recording.finishedAt)}</span>
-            </div>
-
             <ClipControls
+                fileName={clipFileName(recording.finishedAt)}
                 gainPercent={editor.gainPercent}
                 denoisingBusy={editor.denoisingBusy}
                 isPlaying={editor.isPlaying}

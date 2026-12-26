@@ -14,16 +14,12 @@ export const keyboardLargeNudgeSeconds = 1;
 export const maxGainPercent = 400;
 export const gainStepPercent = 10;
 
-// The band mute cycles through three fixed strengths — off, half (50%), and
-// full (100%) — through one header button; coarse steps keep the worker cache
-// to a predictable handful of entries. Strength 0 passes the audio through
-// untouched. Adding the first band to the selection switches the strength on
-// at half automatically.
+// The band mute has three fixed strengths — off, half (50%), and full
+// (100%) — selected from a linked toggle group in the spectrogram header;
+// coarse steps keep the worker cache to a predictable handful of entries.
+// Strength 0 passes the audio through untouched. Adding the first band to
+// the selection switches the strength on at half automatically.
 export const denoiseIntensitySteps: ReadonlyArray<DenoiseIntensity> = [0, 0.5, 1];
-
-export function denoiseIntensityNext(intensity: DenoiseIntensity): DenoiseIntensity {
-    return denoiseIntensitySteps[(denoiseIntensitySteps.indexOf(intensity) + 1) % denoiseIntensitySteps.length];
-}
 
 export function denoiseIntensityLabel(intensity: DenoiseIntensity): string {
     return intensity === 0 ? 'Off' : intensity === 0.5 ? 'Half (50%)' : 'Full (100%)';

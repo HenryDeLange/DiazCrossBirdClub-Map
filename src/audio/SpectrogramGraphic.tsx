@@ -1,9 +1,9 @@
-import { AudioLines, ListMusic, ListXCorner, Loader, SkipBack, SkipForward, SquareCheckBig, SquareMinus, SquarePlus, TextAlignJustifyStart } from 'lucide-react';
+import { AudioLines, AudioLinesOff, AudioLinesX, Loader, SkipBack, SkipForward, SquareCheckBig, SquareMinus, SquarePlus } from 'lucide-react';
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { useTheme } from '../theme/useTheme';
 import styles from './AudioPage.module.css';
 import type { ClipView, DenoiseIntensity, FrequencyAxis, KeepBand, Recording, TrimHandleName } from './audioTypes';
-import { denoiseIntensityLabel, formatTimestamp, keyboardLargeNudgeSeconds, keyboardNudgeSeconds, minClipSeconds, splitTimestamp } from './audioUtils';
+import { denoiseIntensityLabel, denoiseIntensitySteps, formatTimestamp, keyboardLargeNudgeSeconds, keyboardNudgeSeconds, minClipSeconds, splitTimestamp } from './audioUtils';
 import { drawSpectrogram, type SpectrogramClip } from './spectrogramCanvas';
 import type { SpectrogramThemeName } from './spectrogramCanvasTheme';
 import type { SpectrogramScale } from './spectrogramScale';
@@ -14,6 +14,12 @@ type TrimDraft = { start: number; end: number };
 // Which frequency-band tool is armed, if any: 'draw' adds a keep band, 'erase'
 // cuts every band the released box covers. Only one is armed at a time.
 type BandTool = 'draw' | 'erase' | null;
+
+// Icon for each band-mute strength in the header's linked toggle group:
+// plain AudioLines for off, crossed for half, and off for full.
+function denoiseIntensityIcon(intensity: DenoiseIntensity) {
+    return intensity === 0 ? AudioLines : intensity === 0.5 ? AudioLinesX : AudioLinesOff;
+}
 
 // Smallest vertical drag (as a share of the graphic height) that still counts
 // as a drawn band or erase; shorter drags are mistaps and are discarded.
@@ -118,10 +124,10 @@ type SpectrogramGraphicProps = {
     frequencyAxis: FrequencyAxis;
     scale: SpectrogramScale;
     previewAudioRef: RefObject<HTMLAudioElement | null>;
-    // Current noise-reduction intensity, cycled by the header button; the
-    // dim masks mirror it (half strength at 50%, full at 100%).
+    // Current band-mute strength, picked from the header's linked toggle
+    // group; the dim masks mirror it (half strength at 50%, full at 100%).
     denoiseIntensity: DenoiseIntensity;
-    onCycleDenoiseIntensity: () => void;
+    onDenoiseIntensityChange: (intensity: DenoiseIntensity) => void;
     // Staged visual edits to the drawn keep bands: while 'draw' is armed a
     // vertical drag on the graphic adds a band (merging with any it touches),
     // and while 'erase' is armed a drag cuts the bands it covers. Neither
@@ -150,7 +156,7 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
     scale,
     previewAudioRef,
     denoiseIntensity,
-    onCycleDenoiseIntensity,
+    onDenoiseIntensityChange,
     pendingBands,
     pendingBandsDirty,
     onKeepBandAdd,
@@ -616,11 +622,6 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
         setActiveBandTool(tool);
     }, [activeBandTool, onApplyKeepBands, pendingBandsDirty]);
 
-    // The intensity button cycles off → 50% → 100% → off. Its icon states
-    // which step is in effect; the pressed action is the next one. Off uses
-    // the "music list on" motif, 50% left-aligns it, and 100% crosses it out.
-    const IntensityIcon = denoiseIntensity === 0 ? ListMusic : denoiseIntensity === 0.5 ? TextAlignJustifyStart : ListXCorner;
-
     // Display-fraction geometry for the bands the user is currently editing.
     // Committed bands drive the denoise worker; `pendingBands` drives the
     // visible overlays so several staged edits can be reviewed before commit.
@@ -667,16 +668,27 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                     >
                         {activeBandTool === 'erase' ? <SquareCheckBig aria-hidden='true' /> : <SquareMinus aria-hidden='true' />}
                     </button>
-                    <button
-                        type='button'
-                        className={`${styles.iconButton} ${styles.bandToolButton} ${denoiseIntensity > 0 ? styles.bandToolButtonActive : ''}`}
-                        disabled={denoisingBusy}
-                        title={`Band mute: ${denoiseIntensityLabel(denoiseIntensity)}. Press to cycle to the next level.`}
-                        aria-label={`Band mute: ${denoiseIntensityLabel(denoiseIntensity)}`}
-                        onClick={onCycleDenoiseIntensity}
-                    >
-                        <IntensityIcon aria-hidden='true' />
-                    </button>
+                    <div className={styles.bandMuteGroup} role='group' aria-label='Band mute strength'>
+                        {denoiseIntensitySteps.map((intensity) => {
+                            const IntensityIcon = denoiseIntensityIcon(intensity);
+                            const isActive = denoiseIntensity === intensity;
+
+                            return (
+                                <button
+                                    key={intensity}
+                                    type='button'
+                                    className={`${styles.bandMuteSegment} ${isActive ? styles.bandMuteSegmentActive : ''}`}
+                                    aria-pressed={isActive}
+                                    disabled={denoisingBusy}
+                                    title={`Band mute: ${denoiseIntensityLabel(intensity)}`}
+                                    aria-label={`Band mute: ${denoiseIntensityLabel(intensity)}`}
+                                    onClick={() => onDenoiseIntensityChange(intensity)}
+                                >
+                                    <IntensityIcon aria-hidden='true' />
+                                </button>
+                            );
+                        })}
+                    </div>
                     <span className={styles.frequencyUnit}>{frequencyAxis.unit}</span>
                 </div>
             </div>

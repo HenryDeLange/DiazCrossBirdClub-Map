@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { applyGainInPlace, createPcmBuffer, encodeWavBuffer, SPECTROGRAM_COLUMNS, sliceChannels, type Spectrogram } from './audioProcessing';
 import { DenoiseCancelledError, runClipSpectrogramJob, runDenoiseJob, type DenoiseJobRequest, type DenoiseJobResult } from './denoiseWorkerClient';
-import { blockedRangesOutsideKeepBands, buildBandScaleLabels, buildFrequencyAxis, clamp, clipFileName, denoiseCacheKey, denoiseIntensityNext, mergeKeepBands, subtractRangesFromKeepBands } from './audioUtils';
+import { blockedRangesOutsideKeepBands, buildBandScaleLabels, buildFrequencyAxis, clamp, clipFileName, denoiseCacheKey, mergeKeepBands, subtractRangesFromKeepBands } from './audioUtils';
 import { buildSpectrogramScale } from './spectrogramScale';
 import type { SpectrogramScale } from './spectrogramScale';
 import type { ClipView, DenoiseIntensity, FrequencyAxis, KeepBand, Recording } from './audioTypes';
 
 // The denoise job for a trim only starts once the settings have been stable
-// for this long, so dragging handles or cycling the denoise preset never
+// for this long, so dragging handles or changing the denoise preset never
 // spams the worker with a job per pointer move.
 const denoiseAutoRunDelayMs = 300;
 // Quick denoise jobs finish within this grace period and must never flash the
@@ -42,7 +42,7 @@ export type AudioEditorState = {
     setTrimEnd: (value: number) => void;
     stopPreview: () => void;
     setGainPercent: (value: number) => void;
-    cycleDenoiseIntensity: () => void;
+    selectDenoiseIntensity: (intensity: DenoiseIntensity) => void;
     addKeepBand: (lowHz: number, highHz: number) => void;
     removeBandRange: (lowHz: number, highHz: number) => void;
     applyPendingKeepBands: () => void;
@@ -135,9 +135,9 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
         setIsPlaying(false);
     }, []);
 
-    const cycleDenoiseIntensity = useCallback(() => {
+    const selectDenoiseIntensity = useCallback((intensity: DenoiseIntensity) => {
         stopPreview();
-        setDenoiseIntensity((current) => denoiseIntensityNext(current));
+        setDenoiseIntensity(intensity);
     }, [stopPreview]);
 
     // Both mutate the visual band set while a tool is armed, so an in-flight
@@ -165,8 +165,8 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
     // Applies the staged band edits, updates the axis markers, and only then
     // lets the denoise pipeline/cache key follow the new committed selection.
     // Adding the first band while the mute is off switches it on at half so
-    // the selection is audible immediately; cycling the button from there
-    // goes full → off → half. An explicit strength set before the commit stays.
+    // the selection is audible immediately. An explicit strength set before
+    // the commit stays.
     const applyPendingKeepBands = useCallback(() => {
         stopPreview();
 
@@ -547,7 +547,7 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
         setTrimEnd,
         stopPreview,
         setGainPercent,
-        cycleDenoiseIntensity,
+        selectDenoiseIntensity,
         addKeepBand,
         removeBandRange,
         applyPendingKeepBands,

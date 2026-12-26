@@ -3,8 +3,9 @@ import type { Spectrogram } from './audioProcessing';
 export type RecorderStatus = 'idle' | 'requesting' | 'recording' | 'processing' | 'ready';
 export type PermissionDialog = 'explanation' | 'blocked' | null;
 export type TrimHandleName = 'start' | 'end';
-// The three band-mute strengths, cycled by one header button: audio outside
-// the drawn keep bands is left untouched (0), halved (0.5), or silenced (1).
+// The three band-mute strengths, picked from a linked toggle group in the
+// spectrogram header: audio outside the drawn keep bands is left untouched
+// (0), halved (0.5), or silenced (1).
 // Adding the first keep band switches the strength on at half automatically.
 export type DenoiseIntensity = 0 | 0.5 | 1;
 
