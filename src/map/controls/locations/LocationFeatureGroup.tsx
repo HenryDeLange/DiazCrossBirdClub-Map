@@ -1,7 +1,9 @@
 import { Bird, MapPinned, Share2, WavesHorizontal } from 'lucide-react';
 import { memo } from 'react';
 import { useMap } from 'react-leaflet';
+import { formatKilometerDistance, getKilometerDistance } from '../../features/geometryMeasurements';
 import { focusLocationGroup, type LocationTabName } from '../../locationUtils';
+import { useUserLocation } from '../../useUserLocation';
 import { LocationAstronomySummary } from './LocationAstronomySummary';
 import styles from './LocationFeatureDetails.module.css';
 import { LocationFeatureItem } from './LocationFeatureItem';
@@ -36,9 +38,13 @@ export const LocationFeatureGroup = memo(function LocationFeatureGroup({
     onOpenTides
 }: Readonly<LocationFeatureGroupProps>) {
     const map = useMap();
+    const userLocation = useUserLocation();
     const heading = group.heading;
     const headingName = heading?.properties.name;
     const headingCoordinates = heading?.geometry.type === 'Point' ? heading.geometry.coordinates : null;
+    const headingDistanceText = userLocation && headingCoordinates
+        ? `${formatKilometerDistance(getKilometerDistance(userLocation.latitude, userLocation.longitude, headingCoordinates[1], headingCoordinates[0]))} from you`
+        : null;
     const itemsId = `location-group-items-${groupKey}`;
 
     return (
@@ -136,6 +142,9 @@ export const LocationFeatureGroup = memo(function LocationFeatureGroup({
                             </button>
                         </div>
                     </div>
+                    {headingDistanceText && (
+                        <div className={styles.groupDistance}>{headingDistanceText}</div>
+                    )}
                     {heading.properties.description && (
                         <div className={styles.groupDescription}>{heading.properties.description}</div>
                     )}

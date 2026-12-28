@@ -26,6 +26,7 @@
     .groupTitle:hover { color: var(--action-color); text-decoration: underline; text-underline-offset: 0.15em; }
 }
 .groupDescription { line-height: 1.6; margin-bottom: 0.75rem; }
+.groupDistance { color: var(--drawer-muted); font-size: 0.85rem; }
 .cardLinks { display: flex; flex-wrap: wrap; gap: 0.8rem; font-size: 0.75rem; }
 .cardNav { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 2rem; height: 2rem; border: 1px solid var(--control-border); border-radius: 50%; background: var(--drawer-card); color: var(--drawer-muted); cursor: pointer; transform: translateZ(0); will-change: transform; }
 .cardNavTitle { width: 2.4rem; height: 2.4rem; }

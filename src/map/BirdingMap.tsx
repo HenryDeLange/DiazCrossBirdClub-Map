@@ -25,6 +25,7 @@ import type { LocationTabName } from './locationUtils';
 import { clearLocationPath, getInitialLocationKeys, resolveLocationSelection, setLocationPath } from './locationUtils';
 import './map.css';
 import { MapEvents } from './MapEvents';
+import { UserLocationProvider } from './UserLocationProvider';
 import { MapLayers } from './MapLayers';
 
 type OpenDrawer = 'inat' | 'locations' | 'tides' | 'astra' | 'cache' | 'occurrence' | null;
@@ -666,6 +667,7 @@ export default function BirdingMap() {
             className={`main-map ${styles.map}`}
             style={{ height: mapHeight }}
         >
+            <UserLocationProvider>
             <DrawerInteractionLock isOpen={openDrawer !== null} />
             <Logo />
             <SpeciesListControl
@@ -790,6 +792,7 @@ export default function BirdingMap() {
                 />
             )}
             <MapEvents />
+            </UserLocationProvider>
         </MapContainer>
     );
 }

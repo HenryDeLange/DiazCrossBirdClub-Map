@@ -29,19 +29,30 @@ export function getFeatureMeasurements(feature: Feature<Geometry>): Promise<Feat
     return promise;
 }
 
-/** Formats measurements as e.g. `2.3 km` or `2.3 km · 12,345 m²`; null when empty. */
+/** Formats measurements as e.g. `2.3 km path length` or `2.3 km perimeter · 12,345 m² area`; null when empty. */
 export function formatFeatureMeasurements(measurements: FeatureMeasurements | null | undefined): string | null {
     if (!measurements) {
         return null;
     }
     const parts: string[] = [];
     if (measurements.lengthKm !== undefined) {
-        parts.push(`${measurements.lengthKm.toFixed(1)} km`);
+        const label = measurements.areaM2 !== undefined ? 'perimeter' : 'path length';
+        parts.push(`${measurements.lengthKm.toFixed(1)} km ${label}`);
     }
     if (measurements.areaM2 !== undefined) {
-        parts.push(`${Math.round(measurements.areaM2).toLocaleString()} m²`);
+        parts.push(`${Math.round(measurements.areaM2).toLocaleString()} m² area`);
     }
     return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+/** Great-circle distance between two coordinates, in kilometres. */
+export function getKilometerDistance(fromLatitude: number, fromLongitude: number, toLatitude: number, toLongitude: number): number {
+    return haversineMeters([fromLongitude, fromLatitude], [toLongitude, toLatitude]) / 1000;
+}
+
+/** Formats a distance in kilometres, with extra precision when close. */
+export function formatKilometerDistance(distanceKm: number): string {
+    return `${distanceKm < 1 ? distanceKm.toFixed(2) : distanceKm.toFixed(1)} km`;
 }
 
 function measureGeometry(geometry: Geometry): FeatureMeasurements | null {

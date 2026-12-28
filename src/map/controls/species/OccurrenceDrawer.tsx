@@ -7,6 +7,7 @@ import { addGbifOccurrenceFilters, getGbifDatasetLabel, isEligibleGbifOccurrence
 import { parseOccurrenceAudios, parseOccurrenceImages, parseOccurrenceMedia, type GbifOccurrence } from './gbifOccurrenceImages';
 import { getOccurrenceNames, getOccurrenceTaxonKey, needsOccurrenceTaxonNames, type GbifOccurrenceNameFields, type GbifTaxonNames } from './gbifOccurrenceNames';
 import { fetchGbifTaxonDetails } from './gbifTaxonDetails';
+import { createOccurrenceLoadPlan, findNextLoadLeaf, fetchBatchSize, type DateWindow, type OccurrenceLoadPlan } from './occurrenceWindows';
 import { fetchINatTaxonNames, type INatTaxonNames } from './iNatTaxonNames';
 import { SpeciesImageViewer } from './SpeciesImageViewer';
 import speciesStyles from './SpeciesListControl.module.css';
@@ -42,15 +43,6 @@ type OccurrencePage = {
     endOfRecords?: boolean;
 }
 
-type OccurrenceLoadPlan = {
-    total: number | null;
-    seenKeys: Set<number>;
-    probedWindows: Set<string>;
-    nextLeaf: DateWindow | null;
-    pendingWindows: DateWindow[];
-    undatedScanned: boolean;
-}
-
 type INatDetails = {
     quality_grade?: string;
     captive?: boolean;
@@ -71,9 +63,6 @@ type OccurrenceDrawerProps = {
     onClearSpeciesLayer: () => void;
 }
 
-const fetchBatchSize = 300;
-const earliestYear = 1970;
-const futureYearCount = 5;
 // GBIF serves at most the first 100,000 offset records of a search; stay
 // within that bound when paging a single busy day or scanning undated data.
 const maximumFetchOffset = 100_000;
@@ -266,14 +255,7 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
                 if (controller.signal.aborted || typeof totalPage.count !== 'number') {
                     return 0;
                 }
-                planRef.current = {
-                    total: totalPage.count,
-                    seenKeys: new Set(),
-                    probedWindows: new Set(),
-                    nextLeaf: null,
-                    pendingWindows: [],
-                    undatedScanned: false
-                };
+                planRef.current = createOccurrenceLoadPlan(totalPage.count);
                 setTotalCount(totalPage.count);
             }
             const plan = planRef.current;
@@ -1142,206 +1124,10 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
     );
 }
 
-type DateWindow = {
-    start: string;
-    end: string;
-    count: number;
-}
-
 type OccurrencePageFetcher = (
     controller: AbortController,
     options: { eventDate?: string; limit: number; offset: number }
 ) => Promise<OccurrencePage>;
-
-// GBIF ignores sort parameters, so occurrences are fetched in descending
-// date windows and each window is sorted locally before appending. Existing
-// entries are never re-sorted, keeping already-visible rows in place.
-async function findNextLoadLeaf(
-    controller: AbortController,
-    plan: OccurrenceLoadPlan,
-    fetchOccurrencePage: OccurrencePageFetcher
-): Promise<DateWindow | null> {
-    while (!controller.signal.aborted) {
-        // Finish sub-windows queued by an earlier split before moving on to
-        // older years, so no part of a split window is ever skipped.
-        while (plan.pendingWindows.length > 0) {
-            // Peek rather than shift: if probing or refining throws, the
-            // window stays at the head of the queue so a retry resumes it.
-            const next = plan.pendingWindows[0];
-            if (!next) {
-                break;
-            }
-            const count = await probeWindowCount(controller, fetchOccurrencePage, next.start, next.end);
-            if (controller.signal.aborted) {
-                return null;
-            }
-            if (count === 0) {
-                plan.pendingWindows.shift();
-                continue;
-            }
-            const pendingLengthBeforeRefine = plan.pendingWindows.length;
-            const leaf = await refineWindow(controller, fetchOccurrencePage, plan, next.start, next.end, count);
-            if (controller.signal.aborted) {
-                return null;
-            }
-            plan.pendingWindows.shift();
-            // refineWindow appended the window's older sub-windows at the
-            // end of the queue; move them ahead of the older windows that
-            // were already queued so newest-first order is preserved.
-            const appended = plan.pendingWindows.splice(pendingLengthBeforeRefine - 1);
-            plan.pendingWindows.unshift(...appended);
-            if (leaf) {
-                return leaf;
-            }
-        }
-        const currentYear = new Date().getUTCFullYear();
-        let foundCandidate = false;
-        for (let year = currentYear + futureYearCount; year >= earliestYear; year -= 1) {
-            const start = `${year}-01-01`;
-            const end = `${year}-12-31`;
-            const key = `${start},${end}`;
-            if (plan.probedWindows.has(key)) {
-                continue;
-            }
-            const count = await probeWindowCount(controller, fetchOccurrencePage, start, end);
-            if (controller.signal.aborted) {
-                return null;
-            }
-            if (count === 0) {
-                continue;
-            }
-            foundCandidate = true;
-            const leaf = await refineWindow(controller, fetchOccurrencePage, plan, start, end, count);
-            if (controller.signal.aborted) {
-                return null;
-            }
-            // Mark the year only once its probe and refinement completed; if
-            // a request threw, a retry must be able to probe it again.
-            plan.probedWindows.add(key);
-            if (leaf) {
-                return leaf;
-            }
-            break;
-        }
-        if (!foundCandidate) {
-            return null;
-        }
-    }
-    return null;
-}
-
-async function refineWindow(
-    controller: AbortController,
-    fetchOccurrencePage: OccurrencePageFetcher,
-    plan: OccurrenceLoadPlan,
-    start: string,
-    end: string,
-    count: number
-): Promise<DateWindow | null> {
-    if (count <= fetchBatchSize) {
-        return { start, end, count };
-    }
-    const parts = splitWindow(start, end);
-    if (parts === null) {
-        return { start, end, count };
-    }
-    const first = parts[0];
-    if (!first) {
-        return null;
-    }
-    const firstCount = await probeWindowCount(controller, fetchOccurrencePage, first.start, first.end);
-    if (controller.signal.aborted) {
-        return null;
-    }
-    const leaf = firstCount === 0
-        ? null
-        : await refineWindow(controller, fetchOccurrencePage, plan, first.start, first.end, firstCount);
-    // Queue the remaining (older) parts only after the newest part has been
-    // fully resolved, so sub-windows queued by the recursion stay ahead of
-    // them in the queue.
-    plan.pendingWindows.push(...parts.slice(1));
-    return leaf;
-}
-
-async function probeWindowCount(
-    controller: AbortController,
-    fetchOccurrencePage: OccurrencePageFetcher,
-    start: string,
-    end: string
-): Promise<number> {
-    const page = await fetchOccurrencePage(controller, { eventDate: `${start},${end}`, limit: 0, offset: 0 });
-    return page.count ?? 0;
-}
-
-function splitWindow(start: string, end: string): DateWindow[] | null {
-    const startParts = start.split('-').map(Number);
-    const endParts = end.split('-').map(Number);
-    if (startParts.length !== 3 || endParts.length !== 3) {
-        return null;
-    }
-    const [startYear, startMonth, startDay] = startParts as [number, number, number];
-    const [endYear, endMonth, endDay] = endParts as [number, number, number];
-    if (startYear === endYear && startMonth === endMonth && startDay === endDay) {
-        return null;
-    }
-    const parts: DateWindow[] = [];
-    if (startYear === endYear && startMonth === endMonth) {
-        for (let day = startDay; day <= endDay; day += 1) {
-            const date = formatDate(startYear, startMonth, day);
-            parts.push({ start: date, end: date, count: 0 });
-        }
-        return parts.reverse();
-    }
-    if (startYear === endYear && startMonth < endMonth) {
-        parts.push({
-            start: formatDate(startYear, startMonth, startDay),
-            end: formatDate(startYear, startMonth, daysInMonth(startYear, startMonth)),
-            count: 0
-        });
-        for (let month = startMonth + 1; month < endMonth; month += 1) {
-            parts.push({
-                start: formatDate(startYear, month, 1),
-                end: formatDate(startYear, month, daysInMonth(startYear, month)),
-                count: 0
-            });
-        }
-        parts.push({
-            start: formatDate(startYear, endMonth, 1),
-            end: formatDate(startYear, endMonth, endDay),
-            count: 0
-        });
-        return parts.reverse();
-    }
-    if (startYear < endYear) {
-        parts.push({
-            start,
-            end: formatDate(startYear, 12, 31),
-            count: 0
-        });
-        for (let year = startYear + 1; year < endYear; year += 1) {
-            parts.push({
-                start: formatDate(year, 1, 1),
-                end: formatDate(year, 12, 31),
-                count: 0
-            });
-        }
-        parts.push({
-            start: formatDate(endYear, 1, 1),
-            end,
-            count: 0
-        });
-        return parts.reverse();
-    }
-    return null;
-}
-
-function formatDate(year: number, month: number, day: number): string {
-    return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-}
-
-function daysInMonth(year: number, month: number): number {
-    return new Date(Date.UTC(year, month, 0)).getUTCDate();
-}
 
 function isUndatedOccurrence(occurrence: Occurrence): boolean {
     return !getGbifDateTime(occurrence).date;
