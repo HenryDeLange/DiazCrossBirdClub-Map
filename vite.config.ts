@@ -76,6 +76,11 @@ export default defineConfig(({ mode }) => {
             strategies: 'generateSW',
             workbox: {
                 cleanupOutdatedCaches: true,
+                // Claim open clients as soon as the service worker activates, so the page that registered it is controlled immediately.
+                // Without this the first online visit leaves the page uncontrolled and the app shell cannot be served offline until a later navigation.
+                clientsClaim: true,
+                // Serve the precached app shell for any navigation (deep links included) when the network is unavailable.
+                navigateFallback: 'index.html',
                 globPatterns: ['**/*.{js,css,html,ico,jpg,jpeg,png,svg,txt,webp,woff,woff2}'],
                 runtimeCaching: [
                     {
