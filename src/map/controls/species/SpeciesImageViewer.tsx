@@ -65,6 +65,9 @@ export function SpeciesImageViewer({
     const [loadedImages, setLoadedImages] = useState<ReadonlySet<string>>(() => new Set());
     const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(() => new Set());
     const dialogRef = useRef<HTMLElement | null>(null);
+    const openerRef = useRef<HTMLElement | null>(null);
+    const viewModeRef = useRef<ViewMode>('single');
+    const navigateRef = useRef<{ showPrevious: () => void; showNext: () => Promise<void> } | null>(null);
     const historyEntryRef = useRef(false);
     const onCloseRef = useRef(onClose);
     const pointersRef = useRef(new Map<number, Point>());
@@ -84,6 +87,7 @@ export function SpeciesImageViewer({
     }, [onClose]);
 
     useEffect(() => {
+        openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         if (!historyEntryRef.current) {
             const currentState = window.history.state;
             const state = typeof currentState === 'object' && currentState !== null ? currentState : {};
@@ -115,6 +119,49 @@ export function SpeciesImageViewer({
             if (event.key === 'Escape') {
                 event.stopPropagation();
                 closeFromUser();
+                return;
+            }
+
+            if (event.key === 'Tab') {
+                const dialog = dialogRef.current;
+                if (!dialog) {
+                    return;
+                }
+                const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(
+                    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+                )).filter((element) => element.getClientRects().length > 0);
+                if (focusable.length === 0) {
+                    event.preventDefault();
+                    dialog.focus();
+                    return;
+                }
+                const first = focusable[0];
+                const last = focusable[focusable.length - 1];
+                const active = document.activeElement;
+                if (event.shiftKey) {
+                    if (active === dialog || active === first || !dialog.contains(active)) {
+                        event.preventDefault();
+                        last.focus();
+                    }
+                } else if (active === dialog || active === last || !dialog.contains(active)) {
+                    event.preventDefault();
+                    first.focus();
+                }
+                return;
+            }
+
+            if (
+                (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+                && viewModeRef.current === 'single'
+                && !(event.target instanceof Element
+                    && event.target.closest('button, a, input, select, textarea, [contenteditable="true"]'))
+            ) {
+                event.preventDefault();
+                if (event.key === 'ArrowLeft') {
+                    navigateRef.current?.showPrevious();
+                } else {
+                    void navigateRef.current?.showNext();
+                }
             }
         };
 
@@ -128,6 +175,13 @@ export function SpeciesImageViewer({
             window.removeEventListener('popstate', handlePopState);
             window.removeEventListener('keydown', handleKeyDown, true);
             document.body.style.overflow = previousOverflow;
+            // Restore focus to the element that opened the viewer, if it
+            // is still mounted (the previous thumbnail-ref restore could
+            // point at an unmounted element).
+            if (openerRef.current?.isConnected) {
+                openerRef.current.focus();
+            }
+            openerRef.current = null;
         };
     }, []);
 
@@ -191,13 +245,61 @@ export function SpeciesImageViewer({
         return () => gridViewport.removeEventListener('wheel', handleGridWheel);
     }, [viewMode]);
 
+    function clearSwipeTransition() {
+        if (swipeTransitionRef.current !== null) {
+            window.clearTimeout(swipeTransitionRef.current);
+            swipeTransitionRef.current = null;
+        }
+    }
+
+    function selectImage(index: number) {
+        clearSwipeTransition();
+        onSelectImage(index);
+        setViewMode('single');
+        changeZoom(1);
+        setPan({ x: 0, y: 0 });
+        setIsOriginalImage(false);
+        setSwipeOffset(0);
+        setIsSwipeSettling(false);
+        swipeActionRef.current = null;
+        swipeAxisRef.current = null;
+    }
+
+    function showPrevious() {
+        if (imageIndex > 0) {
+            selectImage(imageIndex - 1);
+        } else if (loopNavigation && images.length > 1) {
+            selectImage(images.length - 1);
+        }
+    }
+
+    async function showNext() {
+        if (imageIndex < images.length - 1) {
+            selectImage(imageIndex + 1);
+        } else if (loopNavigation && images.length > 1) {
+            selectImage(0);
+        } else if (hasMoreImages && !loadingMoreImages && onLoadMoreImages) {
+            const addedImages = await onLoadMoreImages();
+            if (addedImages > 0) {
+                selectImage(imageIndex + 1);
+            }
+        }
+    }
+
+    // Keep the mount-time key handler reading the latest navigation
+    // closures; this hook must stay above the early return below.
+    useEffect(() => {
+        viewModeRef.current = viewMode;
+        navigateRef.current = { showPrevious, showNext };
+    });
+
     if (!image) {
         return null;
     }
 
     const isAudio = image.kind === 'audio';
     const largeImageUrl = image.largeUrl ?? image.fullUrl;
-    const currentImageUrl = isOriginalImage ? image.fullUrl : largeImageUrl;
+    const currentImageUrl = resolveFallbackImageUrl(image, isOriginalImage, failedImages);
     const canToggleImageSize = largeImageUrl !== image.fullUrl;
     const hasImageCredits = Boolean(
         image.attribution
@@ -205,6 +307,7 @@ export function SpeciesImageViewer({
         || image.credits?.license
     );
     const isImageLoading = !isAudio
+        && currentImageUrl !== null
         && !failedImages.has(currentImageUrl)
         && !loadedImages.has(currentImageUrl);
     const canNavigatePrevious = loopNavigation ? images.length > 1 : imageIndex > 0;
@@ -231,46 +334,6 @@ export function SpeciesImageViewer({
         { image, position: 'current' as const },
         ...(nextImage ? [{ image: nextImage, position: 'next' as const }] : [])
     ];
-
-    const clearSwipeTransition = () => {
-        if (swipeTransitionRef.current !== null) {
-            window.clearTimeout(swipeTransitionRef.current);
-            swipeTransitionRef.current = null;
-        }
-    };
-
-    const selectImage = (index: number) => {
-        clearSwipeTransition();
-        onSelectImage(index);
-        setViewMode('single');
-        changeZoom(1);
-        setPan({ x: 0, y: 0 });
-        setIsOriginalImage(false);
-        setSwipeOffset(0);
-        setIsSwipeSettling(false);
-        swipeActionRef.current = null;
-        swipeAxisRef.current = null;
-    };
-
-    const showPrevious = () => {
-        if (imageIndex > 0) {
-            selectImage(imageIndex - 1);
-        } else if (loopNavigation && images.length > 1) {
-            selectImage(images.length - 1);
-        }
-    };
-    const showNext = async () => {
-        if (imageIndex < images.length - 1) {
-            selectImage(imageIndex + 1);
-        } else if (loopNavigation && images.length > 1) {
-            selectImage(0);
-        } else if (hasMoreImages && !loadingMoreImages && onLoadMoreImages) {
-            const addedImages = await onLoadMoreImages();
-            if (addedImages > 0) {
-                selectImage(imageIndex + 1);
-            }
-        }
-    };
 
     const finishSwipeTransition = () => {
         clearSwipeTransition();
@@ -481,6 +544,7 @@ export function SpeciesImageViewer({
                     <div
                         ref={gridViewportRef}
                         className={styles.gridViewport}
+                        role='list'
                         aria-label={image.source === 'gbif' ? `Photo grid of ${imageAlt}` : `${images.length} images of ${imageAlt}`}
                         onScroll={(event) => {
                             const viewport = event.currentTarget;
@@ -503,25 +567,33 @@ export function SpeciesImageViewer({
                             gap={9}
                             getItemKey={(gridImage) => gridImage.id}
                             renderItem={(gridImage, index) => (
-                                <button
-                                    type='button'
-                                    className={`${styles.gridImageButton} ${index === imageIndex ? styles.selectedGridImage : ''}`}
-                                    aria-label={image.source === 'gbif'
-                                        ? `View photo ${index + 1}`
-                                        : `View image ${index + 1} of ${images.length}`}
-                                    onClick={() => selectImage(index)}
+                                <span
+                                    role='listitem'
+                                    aria-posinset={index + 1}
+                                    aria-setsize={images.length}
+                                    style={{ display: 'block' }}
                                 >
-                                    {gridImage.kind === 'audio' ? (
-                                        <span className={styles.gridAudioIconFrame}>
-                                            <Volume2 aria-hidden='true' />
-                                        </span>
-                                    ) : (
-                                        <img src={gridImage.thumbnailUrl} alt='' loading='lazy' decoding='async' />
-                                    )}
-                                    {gridImage.labels.length > 0 && (
-                                        <span className={styles.gridLabels}>{gridImage.labels.slice(0, 2).join(', ')}</span>
-                                    )}
-                                </button>
+                                    <button
+                                        type='button'
+                                        className={`${styles.gridImageButton} ${index === imageIndex ? styles.selectedGridImage : ''}`}
+                                        aria-label={image.source === 'gbif'
+                                            ? `View photo ${index + 1} of ${images.length}`
+                                            : `View image ${index + 1} of ${images.length}`}
+                                        aria-current={index === imageIndex || undefined}
+                                        onClick={() => selectImage(index)}
+                                    >
+                                        {gridImage.kind === 'audio' ? (
+                                            <span className={styles.gridAudioIconFrame}>
+                                                <Volume2 aria-hidden='true' />
+                                            </span>
+                                        ) : (
+                                            <img src={gridImage.thumbnailUrl} alt='' loading='lazy' decoding='async' />
+                                        )}
+                                        {gridImage.labels.length > 0 && (
+                                            <span className={styles.gridLabels}>{gridImage.labels.slice(0, 2).join(', ')}</span>
+                                        )}
+                                    </button>
+                                </span>
                             )}
                         />
                         {(loadingMoreImages || additionalImagesLoading) && (
@@ -549,19 +621,20 @@ export function SpeciesImageViewer({
                                 const isCurrent = slide.position === 'current';
                                 const slideImageUrl = isCurrent
                                     ? currentImageUrl
-                                    : slide.image.largeUrl ?? slide.image.fullUrl;
+                                    : resolveFallbackImageUrl(slide.image, false, failedImages);
                                 const slideOffset = slide.position === 'previous'
                                     ? '-100%'
                                     : slide.position === 'next'
                                         ? '100%'
                                         : '0%';
-                                const isSlideLoading = !loadedImages.has(slideImageUrl)
+                                const isSlideLoading = slideImageUrl !== null
+                                    && !loadedImages.has(slideImageUrl)
                                     && !failedImages.has(slideImageUrl);
                                 const slideIsAudio = slide.image.kind === 'audio';
 
                                 return (
                                     <div
-                                        key={`${slide.position}-${slide.image.id}-${slideImageUrl}`}
+                                        key={`${slide.position}-${slide.image.id}-${slideImageUrl ?? 'unavailable'}`}
                                         className={styles.fullImageSlide}
                                         onTransitionEnd={(event) => {
                                             if (
@@ -587,7 +660,7 @@ export function SpeciesImageViewer({
                                                     image={slide.image}
                                                 />
                                                 : <SpeciesAudioPreview />
-                                        ) : failedImages.has(slideImageUrl) ? (
+                                        ) : !slideImageUrl ? (
                                             <div className={styles.imageError}>Full-size image unavailable</div>
                                         ) : (
                                             <img
@@ -903,4 +976,22 @@ function getLicenseName(license: string): string {
 
 function getDistance(first: Point, second: Point): number {
     return Math.hypot(first.x - second.x, first.y - second.y);
+}
+
+// Return the first rendition that has not failed yet, preferring the
+// requested size, then the largest known alternate, then the thumbnail.
+// Returns null only when every known rendition has failed.
+function resolveFallbackImageUrl(
+    image: SpeciesImage,
+    preferOriginal: boolean,
+    failedImages: ReadonlySet<string>
+): string | null {
+    const candidates: string[] = [];
+    const preferred = preferOriginal ? image.fullUrl : (image.largeUrl ?? image.fullUrl);
+    for (const url of [preferred, image.largeUrl, image.fullUrl, image.thumbnailUrl]) {
+        if (url && !candidates.includes(url)) {
+            candidates.push(url);
+        }
+    }
+    return candidates.find((url) => !failedImages.has(url)) ?? null;
 }

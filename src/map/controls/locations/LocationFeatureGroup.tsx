@@ -1,8 +1,8 @@
 import { Bird, MapPinned, Share2, WavesHorizontal } from 'lucide-react';
-import { memo } from 'react';
+import { memo, useCallback, useEffect, useRef } from 'react';
 import { useMap } from 'react-leaflet';
 import { formatKilometerDistance, getKilometerDistance } from '../../features/geometryMeasurements';
-import { focusLocationGroup, type LocationTabName } from '../../locationUtils';
+import { focusLocationGroup, needsLocationGroupMove, type LocationTabName } from '../../locationUtils';
 import { useUserLocation } from '../../useUserLocation';
 import { LocationAstronomySummary } from './LocationAstronomySummary';
 import styles from './LocationFeatureDetails.module.css';
@@ -46,6 +46,45 @@ export const LocationFeatureGroup = memo(function LocationFeatureGroup({
         ? `${formatKilometerDistance(getKilometerDistance(userLocation.latitude, userLocation.longitude, headingCoordinates[1], headingCoordinates[0]))} from you`
         : null;
     const itemsId = `location-group-items-${groupKey}`;
+    const pendingInatRef = useRef<(() => void) | null>(null);
+
+    const cancelPendingInat = useCallback(() => {
+        pendingInatRef.current?.();
+        pendingInatRef.current = null;
+    }, []);
+
+    useEffect(() => () => cancelPendingInat(), [cancelPendingInat]);
+
+    const handleClose = useCallback(() => {
+        cancelPendingInat();
+        onClose();
+    }, [cancelPendingInat, onClose]);
+
+    const handleOpenInat = useCallback((name: string) => {
+        if (!heading) {
+            return;
+        }
+
+        cancelPendingInat();
+        const open = () => {
+            requestAnimationFrame(() => onOpenInat(name, tab));
+        };
+
+        if (!needsLocationGroupMove(map, heading, group.items)) {
+            open();
+            return;
+        }
+
+        const onMoveEnd = () => {
+            pendingInatRef.current = null;
+            open();
+        };
+        map.once('moveend', onMoveEnd);
+        pendingInatRef.current = () => {
+            map.off('moveend', onMoveEnd);
+        };
+        focusLocationGroup(map, heading, group.items);
+    }, [cancelPendingInat, group.items, heading, map, onOpenInat, tab]);
 
     return (
         <div className={styles.group}>
@@ -92,10 +131,7 @@ export const LocationFeatureGroup = memo(function LocationFeatureGroup({
                                 className={styles.cardNav}
                                 onClick={() => {
                                     onLocationSelected(headingName);
-                                    map.once('moveend', () => {
-                                        requestAnimationFrame(() => onOpenInat(headingName, tab));
-                                    });
-                                    focusLocationGroup(map, heading, group.items);
+                                    handleOpenInat(headingName);
                                 }}
                                 aria-label={`Open iNaturalist observations near ${headingName}`}
                                 title='Open iNaturalist observations'
@@ -133,7 +169,7 @@ export const LocationFeatureGroup = memo(function LocationFeatureGroup({
                                 onClick={() => {
                                     onLocationSelected(headingName);
                                     focusLocationGroup(map, heading, group.items);
-                                    onClose();
+                                    handleClose();
                                 }}
                                 aria-label={`Navigate to ${headingName}`}
                                 title={`Navigate to ${headingName}`}
@@ -171,7 +207,7 @@ export const LocationFeatureGroup = memo(function LocationFeatureGroup({
                     <div className={styles.groupItemsInner}>
                         <ul className={styles.groupItems}>
                             {group.items.map((item) => (
-                                <LocationFeatureItem key={`${item.featureIndex}_${item.feature.properties.name}_${item.feature.id ?? 'unknown'}`} item={item} onClose={onClose} />
+                                <LocationFeatureItem key={`${item.featureIndex}_${item.feature.properties.name}_${item.feature.id ?? 'unknown'}`} item={item} onClose={handleClose} />
                             ))}
                         </ul>
                     </div>

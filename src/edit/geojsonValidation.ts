@@ -80,9 +80,10 @@ export function validateFeatureCollection(value: unknown): ValidationResult {
             }
         }
 
-        for (const key of ['linkDocument', 'linkMap', 'linkWeb']) {
-            if (featureProperties[key] !== undefined && typeof featureProperties[key] !== 'string') {
-                errors.push(`${label}: ${key} must be text.`);
+        for (const key of ['description', 'stroke', 'fill', 'linkDocument', 'linkMap', 'linkWeb']) {
+            const value = featureProperties[key];
+            if (value !== undefined && (typeof value !== 'string' || value.trim() === '')) {
+                errors.push(`${label}: ${key} must be non-empty text when present.`);
             }
         }
 

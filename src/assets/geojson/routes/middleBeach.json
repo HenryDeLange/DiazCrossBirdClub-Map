@@ -4,6 +4,20 @@
         {
             "type": "Feature",
             "properties": {
+                "name": "Middle Beach",
+                "category": "title"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    26.674544037430962,
+                    -33.690092363148516
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
                 "name": "Middle Beach Trail",
                 "road": "birding"
             },

@@ -5,13 +5,11 @@ import { copyFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { visualizer } from 'rollup-plugin-visualizer';
 import { defineConfig, type PluginOption } from 'vite';
-import compressionPlugin from 'vite-plugin-compression';
 import { VitePWA } from 'vite-plugin-pwa';
 import svgr from 'vite-plugin-svgr';
 import packageJson from './package.json' with { type: 'json' };
 
 const { version } = packageJson;
-const compression = compressionPlugin as unknown as (options?: Record<string, unknown>) => PluginOption;
 const ONE_DAY_IN_SECONDS = 60 * 60 * 24;
 const THIRTY_DAYS_IN_SECONDS = ONE_DAY_IN_SECONDS * 30;
 const ONE_HUNDRED_EIGHTY_DAYS_IN_SECONDS = ONE_DAY_IN_SECONDS * 180;
@@ -63,11 +61,12 @@ export default defineConfig(({ mode }) => {
         react(),
         babel({ presets: [reactCompilerPreset()] }),
         svgr(),
-        visualizer(),
-        compression({
-            algorithm: 'brotliCompress',
-            ext: '.br'
-        }),
+        // Bundle report only on demand (ANALYZE=true npm run build); default builds stay clean.
+        ...(process.env.ANALYZE === 'true'
+            ? [visualizer({ filename: 'stats.html', open: false })]
+            : []),
+        // No .br sidecars: verified 2026-12-30 that GitHub Pages serves them as
+        // application/octet-stream without Content-Encoding, so browsers never use them.
         VitePWA({
             devOptions: {
                 enabled: true
@@ -233,8 +232,11 @@ export default defineConfig(({ mode }) => {
                         }
                     },
                     {
-                        // Last-resort offline cache for GET API requests not covered above.
-                        urlPattern: ({ request }) => request.method === 'GET' && request.destination === '',
+                        // Last-resort offline cache for GET API requests to the known data origins
+                        // not covered above; other origins are never cached by this fallback.
+                        urlPattern: ({ url, request }) => request.method === 'GET' && request.destination === ''
+                            && ['https://api.inaturalist.org', 'https://api.gbif.org', 'https://api.openwaters.io']
+                                .includes(url.origin),
                         handler: 'NetworkFirst',
                         options: {
                             cacheName: 'external-api-data',

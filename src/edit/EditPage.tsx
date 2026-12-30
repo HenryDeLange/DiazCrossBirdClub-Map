@@ -436,7 +436,7 @@ export default function EditPage() {
         setEditorMode(mode);
     };
 
-    const handleRawGeoJsonChange = (value: string) => {
+    const handleRawGeoJsonChange = (value: string): boolean => {
         setRawGeoJson(value);
         setClipboardFeedback('');
         clearGeometryHistory();
@@ -447,20 +447,24 @@ export default function EditPage() {
         }
         catch {
             setRawErrors(['Raw GeoJSON must be valid JSON.']);
-            return;
+            return false;
         }
         const result = validateFeatureCollection(parsed);
         if (!result.valid) {
             setRawErrors(result.errors);
-            return;
+            return false;
         }
         const collection = parsed as FeatureCollection<Geometry, FeatureProps>;
         setRawErrors([]);
         setActiveDocument((current) => current ? { ...current, dirty: true, features: collection.features as EditorFeature[] } : current);
         setSelectedFeature((current) => Math.min(current, collection.features.length - 1));
+        return true;
     };
 
     const handleCopyRawGeoJson = async () => {
+        if (isBusy) {
+            return;
+        }
         try {
             await navigator.clipboard.writeText(rawGeoJson);
             setClipboardFeedback('Copied.');
@@ -472,11 +476,15 @@ export default function EditPage() {
     };
 
     const handlePasteRawGeoJson = async () => {
+        if (isBusy) {
+            return;
+        }
         try {
             const text = await navigator.clipboard.readText();
-            handleRawGeoJsonChange(text);
-            setClipboardFeedback('Pasted.');
-            setError('');
+            if (handleRawGeoJsonChange(text)) {
+                setClipboardFeedback('Pasted.');
+                setError('');
+            }
         }
         catch {
             setError('Clipboard access is unavailable. Allow clipboard access or paste with the keyboard shortcut.');
@@ -531,6 +539,11 @@ export default function EditPage() {
             return;
         }
         githubTab.opener = null;
+        // Snapshot the document before awaiting the clipboard so edits made
+        // while the write is pending cannot leak into the copied JSON.
+        const snapshot = JSON.parse(JSON.stringify(activeDocument.features)) as EditorFeature[];
+        const snapshotPath = activeDocument.path;
+        const snapshotIsNew = activeDocument.isNew;
         setBusy('handoff');
         setError('');
         try {
@@ -539,10 +552,10 @@ export default function EditPage() {
             }
             const collection: FeatureCollection<Geometry, FeatureProps> = {
                 type: 'FeatureCollection',
-                features: activeDocument.features
+                features: snapshot
             };
             await navigator.clipboard.writeText(`${JSON.stringify(collection, null, 2)}\n`);
-            const url = getGitHubFileUrl(activeDocument.path, activeDocument.isNew ? 'new' : 'edit');
+            const url = getGitHubFileUrl(snapshotPath, snapshotIsNew ? 'new' : 'edit');
             githubTab.location.replace(url);
         }
         catch (handoffError) {
@@ -657,13 +670,13 @@ export default function EditPage() {
 
                 <aside className={styles.sidePanel} id='editor-panel' aria-label='GeoJSON editor'>
                     <div className={styles.panelHeader}>
-                        {(activeDocument || isCreating) && <button type='button' className={styles.ghostIconButton} onClick={handleBackToLocations} title='Back to locations' aria-label='Back to locations'><ArrowLeft /></button>}
+                        {(activeDocument || isCreating) && <button type='button' className={styles.ghostIconButton} onClick={handleBackToLocations} disabled={isBusy} title='Back to locations' aria-label='Back to locations'><ArrowLeft /></button>}
                         <h2>{activeDocument ? activeDocument.name : isCreating ? 'New location' : 'Locations'}</h2>
                         {activeDocument && <button
                             type='button'
                             className={styles.modeHeaderButton}
                             onClick={() => handleSetEditorMode(editorMode === 'fields' ? 'raw' : 'fields')}
-                            disabled={editorMode === 'raw' && rawErrors.length > 0}
+                            disabled={isBusy || (editorMode === 'raw' && rawErrors.length > 0)}
                             title={editorMode === 'fields' ? 'Show JSON' : 'Show Fields'}
                         >{editorMode === 'fields' ? 'Show JSON' : 'Show Fields'}</button>}
                     </div>
@@ -714,7 +727,7 @@ export default function EditPage() {
                             {activeDocument && editorMode === 'fields' && <div className={`${styles.featureList} ${locationSectionCollapsed ? styles.featureListCollapsed : ''}`} id='editor-feature-list'>
                                 {activeDocument.features.map((item, index) => (
                                     <div className={styles.featureRow} key={`${index}-${item.id ?? item.properties.name}`}>
-                                        <button type='button' className={styles.featureButton} aria-pressed={selectedFeature === index} onClick={() => { setSelectedFeature(index); setMobileEditorTab('properties'); }}>
+                                        <button type='button' className={styles.featureButton} aria-pressed={selectedFeature === index} disabled={isBusy} onClick={() => { setSelectedFeature(index); setMobileEditorTab('properties'); }}>
                                             <FeatureGeometryIcon geometryType={item.geometry.type} />
                                             <span>{item.properties.name || 'Unnamed feature'}</span>
                                             {item.properties.category === 'title' && <span className={styles.titleTag}>Title</span>}
@@ -772,13 +785,13 @@ export default function EditPage() {
                                     <div className={styles.rawEditorHeader}>
                                         <h3 className={styles.sectionTitle}>GeoJSON</h3>
                                         <div className={styles.rawEditorActions}>
-                                        <button type='button' className={styles.iconButton} onClick={() => void handleCopyRawGeoJson()} title='Copy raw GeoJSON' aria-label='Copy raw GeoJSON'><Clipboard /></button>
-                                        <button type='button' className={styles.iconButton} onClick={() => void handlePasteRawGeoJson()} title='Paste GeoJSON from clipboard' aria-label='Paste GeoJSON from clipboard'><ClipboardPaste /></button>
+                                        <button type='button' className={styles.iconButton} onClick={() => void handleCopyRawGeoJson()} disabled={isBusy} title='Copy raw GeoJSON' aria-label='Copy raw GeoJSON'><Clipboard /></button>
+                                        <button type='button' className={styles.iconButton} onClick={() => void handlePasteRawGeoJson()} disabled={isBusy} title='Paste GeoJSON from clipboard' aria-label='Paste GeoJSON from clipboard'><ClipboardPaste /></button>
                                         {clipboardFeedback && <span role='status'>{clipboardFeedback}</span>}
                                         </div>
                                     </div>
                                     <div className={styles.rawEditorPanel}>
-                                        <textarea className={styles.rawEditor} aria-label='Raw GeoJSON' spellCheck={false} value={rawGeoJson} onChange={(event) => handleRawGeoJsonChange(event.target.value)} />
+                                        <textarea className={styles.rawEditor} aria-label='Raw GeoJSON' spellCheck={false} value={rawGeoJson} disabled={isBusy} onChange={(event) => handleRawGeoJsonChange(event.target.value)} />
                                     </div>
                                 </>}
                         </section>}

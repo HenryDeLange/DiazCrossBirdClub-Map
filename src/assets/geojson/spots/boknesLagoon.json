@@ -4,6 +4,21 @@
         {
             "type": "Feature",
             "properties": {
+                "name": "Boknes Lagoon",
+                "category": "title",
+                "isCoastal": true
+            },
+            "geometry": {
+                "coordinates": [
+                    26.585410819959066,
+                    -33.72173824845825
+                ],
+                "type": "Point"
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
                 "name": "Boknes Lagoon - Bakanas Bridge",
                 "description": "Easy to stop on the bridge and look for birds sitting in the reeds or under the bridge.",
                 "linkMap": "https://maps.app.goo.gl/f8TLLWtsVws2gXfq8",
@@ -111,21 +126,6 @@
                     ]
                 ],
                 "type": "Polygon"
-            }
-        },
-        {
-            "type": "Feature",
-            "properties": {
-                "name": "Boknes Lagoon",
-                "category": "title",
-                "isCoastal": true
-            },
-            "geometry": {
-                "coordinates": [
-                    26.585410819959066,
-                    -33.72173824845825
-                ],
-                "type": "Point"
             }
         },
         {

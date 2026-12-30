@@ -1,11 +1,8 @@
-import type { FeatureCollection, Geometry } from 'geojson';
-import type { FeatureProps } from '../map/geojson/types';
+import { fetchGitHubGeoJsonFile, type GeoCollection } from './githubUrls';
 
-export const repositoryOwner = 'HenryDeLange';
-export const repositoryName = 'DiazCrossBirdClub-Map';
-export const defaultBranch = 'main';
+export { defaultBranch, getGitHubFileUrl, getRawGitHubUrl, repositoryName, repositoryOwner } from './githubUrls';
+
 type LocationType = 'outings' | 'routes' | 'points' | 'spots';
-type GeoCollection = FeatureCollection<Geometry, FeatureProps>;
 
 export type GitHubGeoJsonFile = {
     name: string;
@@ -13,10 +10,9 @@ export type GitHubGeoJsonFile = {
     type: LocationType;
 }
 
-const geoJsonModules = import.meta.glob<GeoCollection>('../assets/geojson/**/*.json', {
-    eager: true,
-    import: 'default'
-});
+// Non-eager glob: only module paths are used, to build the allowlist of
+// editable files. File contents are fetched from GitHub `main` on open.
+const geoJsonModules = import.meta.glob('../assets/geojson/**/*.json');
 
 const bundledFiles: GitHubGeoJsonFile[] = Object.keys(geoJsonModules).map((modulePath) => {
     const path = modulePath.replace('../assets/geojson/', 'src/assets/geojson/');
@@ -29,17 +25,7 @@ export function getGeoJsonFiles(): GitHubGeoJsonFile[] {
 }
 
 export async function getGeoJsonFile(path: string): Promise<GeoCollection> {
-    const modulePath = path.replace('src/assets/geojson/', '../assets/geojson/');
-    const collection = geoJsonModules[modulePath];
-    if (!collection || !bundledFiles.some((candidate) => candidate.path === path)) {
-        throw new Error(`GeoJSON file is not available in this editor: ${path}`);
-    }
-    return structuredClone(collection);
-}
-
-export function getGitHubFileUrl(path: string, action: 'edit' | 'new' | 'delete', branch = defaultBranch): string {
-    const targetPath = action === 'new' ? path.slice(0, path.lastIndexOf('/')) : path;
-    const encodedBranch = encodeURIComponent(branch);
-    const encodedPath = targetPath.split('/').map(encodeURIComponent).join('/');
-    return `https://github.com/${repositoryOwner}/${repositoryName}/${action}/${encodedBranch}/${encodedPath}`;
+    // Only allowlisted paths are fetched. Network, HTTP, and JSON failures
+    // surface as errors; there is no fallback to a bundled snapshot.
+    return fetchGitHubGeoJsonFile(path, bundledFiles.map((file) => file.path));
 }

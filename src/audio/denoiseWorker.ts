@@ -34,6 +34,10 @@ type DenoiseWorkerResponse = {
     spectrogram: { columns: number; rows: number; max: number; data: Float32Array };
 };
 
+// Superseded jobs are not cancellable here: the FFT work is synchronous, so
+// a `cancel` message could not be processed until it finished. The client
+// (denoiseWorkerClient.ts) therefore terminates and recreates the worker on
+// supersede, and ignores any result whose requestId is no longer active.
 self.onmessage = async (event: MessageEvent<DenoiseWorkerRequest | ClipWorkerRequest>) => {
     const request = event.data;
 

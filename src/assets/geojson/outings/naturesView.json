@@ -20,9 +20,7 @@
       "properties": {
         "name": "Natures View",
         "description": "Natures View has a lovely view from high up a cliff down to the Kap River.",
-        "linkMap": "https://maps.app.goo.gl/58gHnEgSQqSpchrj7",
-        "linkDocument": "",
-        "linkWeb": ""
+        "linkMap": "https://maps.app.goo.gl/58gHnEgSQqSpchrj7"
       },
       "geometry": {
         "type": "Polygon",

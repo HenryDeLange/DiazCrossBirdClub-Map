@@ -5,6 +5,7 @@ type PendingRequest = {
     init: RequestInit;
     priority: RequestPriority;
     sequence: number;
+    enqueuedAt: number;
     signal?: AbortSignal;
     resolve: (response: Response) => void;
     reject: (error: unknown) => void;
@@ -113,6 +114,7 @@ export function throttledFetch(
             init,
             priority,
             sequence: queue.nextSequence++,
+            enqueuedAt: Date.now(),
             signal,
             resolve,
             reject,
@@ -136,8 +138,6 @@ export function throttledFetch(
         }
 
         queue!.pending.push(request);
-        queue!.pending.sort((first, second) => priorityOrder(first.priority) - priorityOrder(second.priority)
-            || first.sequence - second.sequence);
         pump(origin, queue!);
     });
 }
@@ -330,6 +330,7 @@ function pump(origin: string, queue: RequestQueue): void {
         return;
     }
 
+    sortPendingByEffectivePriority(queue.pending, Date.now());
     const request = queue.pending.shift();
     if (!request) {
         return;
@@ -441,4 +442,23 @@ function priorityOrder(priority: RequestPriority): number {
         return 0;
     }
     return priority === 'visible' ? 1 : 2;
+}
+
+// Age pending requests so sustained high-priority traffic cannot starve
+// lower-priority work indefinitely. A request waiting at least
+// agingStepMs is promoted one level; waiting at least agingTopMs promotes
+// it to high. Ties (including promoted requests vs. fresh high-priority
+// requests) break by enqueue sequence, so older work wins.
+const agingStepMs = 3_000;
+const agingTopMs = 8_000;
+
+function effectivePriorityOrder(request: PendingRequest, now: number): number {
+    const waitedMs = Math.max(0, now - request.enqueuedAt);
+    const promotion = waitedMs >= agingTopMs ? 2 : waitedMs >= agingStepMs ? 1 : 0;
+    return Math.max(0, priorityOrder(request.priority) - promotion);
+}
+
+function sortPendingByEffectivePriority(pending: PendingRequest[], now: number): void {
+    pending.sort((first, second) => effectivePriorityOrder(first, now) - effectivePriorityOrder(second, now)
+        || first.sequence - second.sequence);
 }

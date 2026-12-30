@@ -1,9 +1,9 @@
 import DenoiseWorker from './denoiseWorker?worker';
 import {
     applyGainToChannels,
-    bandRejectFilterChannels,
+    bandRejectFilterChannelsAsync,
     clampChannelsToUnit,
-    computeSpectrogramChannels,
+    computeSpectrogramChannelsAsync,
     createPcmBuffer,
     type DenoiseProgress,
     type FrequencyRange,
@@ -74,20 +74,57 @@ let activeDenoise: ActiveJob | null = null;
 let activeClip: ActiveClipJob | null = null;
 let activeRequestId = 1;
 
-function getWorker(): Worker | null {
-    if (typeof Worker === 'undefined') {
-        return null;
+function rejectActiveJobs(error: Error): void {
+    if (activeDenoise) {
+        const job = activeDenoise;
+        activeDenoise = null;
+        job.reject(error);
     }
 
+    if (activeClip) {
+        const job = activeClip;
+        activeClip = null;
+        job.reject(error);
+    }
+}
+
+// Destroy the current worker so a superseded computation actually stops
+// (a queued `cancel` message could never run while the worker is blocked in
+// a synchronous FFT loop) and so a failed worker is never reused. The next
+// getWorker() call recreates a fresh instance. Any other job that was
+// running or queued in the same worker is rejected as cancelled, since its
+// result can no longer arrive.
+function terminateWorker(): void {
     if (!worker) {
-        try {
-            worker = new DenoiseWorker();
-        } catch {
-            worker = null;
-        }
+        return;
     }
 
-    return worker;
+    const instance = worker;
+    worker = null;
+    instance.terminate();
+    rejectActiveJobs(new DenoiseCancelledError());
+}
+
+function handleError(): void {
+    // One persistent handler for the worker's lifetime: worker errors are
+    // worker-global, not per-job, so both active jobs must settle. The
+    // failed instance is discarded and recreated on demand.
+    const instance = worker;
+    worker = null;
+    if (instance) {
+        instance.terminate();
+    }
+    const error = new Error('The denoise worker failed.');
+    if (activeDenoise) {
+        const job = activeDenoise;
+        activeDenoise = null;
+        job.reject(error);
+    }
+    if (activeClip) {
+        const job = activeClip;
+        activeClip = null;
+        job.reject(error);
+    }
 }
 
 function handleMessage(event: MessageEvent<WorkerProgressMessage | WorkerResultMessage>): void {
@@ -121,38 +158,83 @@ function handleMessage(event: MessageEvent<WorkerProgressMessage | WorkerResultM
     });
 }
 
-function runOnMainThread(request: DenoiseJobRequest, onProgress?: DenoiseProgress): DenoiseJobResult {
+const workersWithHandlers = new WeakSet<Worker>();
+
+function ensureWorkerHandlers(instance: Worker): void {
+    // Install once per worker instance, never per job: reassigning
+    // onerror/onmessage on each post caused the previous job's handler to
+    // be lost, leaving its promise unsettled on a later error.
+    if (workersWithHandlers.has(instance)) {
+        return;
+    }
+    workersWithHandlers.add(instance);
+    instance.addEventListener('message', handleMessage);
+    instance.addEventListener('error', handleError);
+}
+
+function getWorker(): Worker | null {
+    if (typeof Worker === 'undefined') {
+        return null;
+    }
+
+    if (!worker) {
+        try {
+            worker = new DenoiseWorker();
+        } catch {
+            worker = null;
+            return null;
+        }
+        ensureWorkerHandlers(worker);
+    }
+
+    return worker;
+}
+
+// Supersede any active job of the same kind before starting a new one.
+// Terminating the worker stops the old computation instead of letting it
+// run to completion; the requestId checks in handleMessage additionally
+// ignore any result posted before termination took effect.
+function supersedeActiveJob(kind: 'denoise' | 'clip'): void {
+    const active = kind === 'denoise' ? activeDenoise : activeClip;
+    if (!active) {
+        return;
+    }
+
+    if (kind === 'denoise') {
+        activeDenoise = null;
+    } else {
+        activeClip = null;
+    }
+    active.reject(new DenoiseCancelledError());
+
+    if (worker) {
+        terminateWorker();
+    }
+}
+
+async function runOnMainThread(request: DenoiseJobRequest, onProgress?: DenoiseProgress): Promise<DenoiseJobResult> {
     const channels = request.channels.map((channel) => channel.slice(0));
-    // `slice` widens the generic buffer type in recent TS; the arrays here are
-    // always plain-heap, so narrow it back for the denoise helpers.
     let denoised: Float32Array[] = channels;
 
     if (request.intensity > 0) {
-        denoised = bandRejectFilterChannels(channels, request.sampleRate, request.blockedBands, request.intensity, onProgress);
+        denoised = await bandRejectFilterChannelsAsync(channels, request.sampleRate, request.blockedBands, request.intensity, onProgress);
     }
 
-    clampChannelsToUnit(denoised); // overlap-add synthesis can overshoot slightly
+    clampChannelsToUnit(denoised);
 
     return {
         buffer: createPcmBuffer(denoised, request.sampleRate),
-        spectrogram: computeSpectrogramChannels(denoised[0], request.sampleRate, request.spectrogramColumns)
+        spectrogram: await computeSpectrogramChannelsAsync(denoised[0], request.sampleRate, request.spectrogramColumns)
     };
 }
 
-// Any running job is superseded by the new request, so only the latest
-// settings are ever fully computed. Rejections with DenoiseCancelledError
-// from the caller's point of view mean "another request took over".
 export function runDenoiseJob(request: DenoiseJobRequest, onProgress?: DenoiseProgress): Promise<DenoiseJobResult> {
-    if (activeDenoise) {
-        const superseded = activeDenoise;
-        activeDenoise = null;
-        superseded.reject(new DenoiseCancelledError());
-    }
+    supersedeActiveJob('denoise');
 
     const workerInstance = getWorker();
 
     if (!workerInstance) {
-        return Promise.resolve(runOnMainThread(request, onProgress));
+        return runOnMainThread(request, onProgress);
     }
 
     const job: ActiveJob = {
@@ -167,49 +249,36 @@ export function runDenoiseJob(request: DenoiseJobRequest, onProgress?: DenoisePr
         job.resolve = resolve;
         job.reject = reject;
         activeDenoise = job;
-        workerInstance.onmessage = handleMessage;
 
-        workerInstance.onerror = () => {
+        try {
+            workerInstance.postMessage(
+                { ...request, type: 'denoise', requestId: job.requestId },
+                request.channels.map((channel) => channel.buffer as ArrayBuffer)
+            );
+        } catch (error) {
             if (activeDenoise === job) {
                 activeDenoise = null;
-                reject(new Error('The denoise worker failed.'));
             }
-
-            if (activeClip) {
-                const failedClip = activeClip;
-                activeClip = null;
-                failedClip.reject(new Error('The denoise worker failed.'));
-            }
-        };
-
-        // Transfer the input buffers: the caller never reads these arrays again.
-        workerInstance.postMessage(
-            { ...request, type: 'denoise', requestId: job.requestId },
-            request.channels.map((channel) => channel.buffer as ArrayBuffer)
-        );
+            reject(error);
+        }
     });
 }
 
-// Clip-view resampling runs in the same worker as denoising, so the FFT never
-// blocks the UI. A newer clip request supersedes the previous one, and the
-// transferred channel array is never read again on the main thread.
 export function runClipSpectrogramJob(request: ClipSpectrogramRequest): Promise<ClipSpectrogramResult> {
-    if (activeClip) {
-        const superseded = activeClip;
-        activeClip = null;
-        superseded.reject(new DenoiseCancelledError());
-    }
+    supersedeActiveJob('clip');
 
     const workerInstance = getWorker();
 
     if (!workerInstance) {
-        const channel = request.channel.slice(0);
+        return (async () => {
+            const channel = request.channel.slice(0);
 
-        if (request.gain !== 1) {
-            applyGainToChannels([channel], request.gain);
-        }
+            if (request.gain !== 1) {
+                applyGainToChannels([channel], request.gain);
+            }
 
-        return Promise.resolve({ spectrogram: computeSpectrogramChannels(channel, request.sampleRate, request.columns) });
+            return { spectrogram: await computeSpectrogramChannelsAsync(channel, request.sampleRate, request.columns) };
+        })();
     }
 
     const job: ActiveClipJob = {
@@ -222,25 +291,24 @@ export function runClipSpectrogramJob(request: ClipSpectrogramRequest): Promise<
         job.resolve = resolve;
         job.reject = reject;
         activeClip = job;
-        workerInstance.onmessage = handleMessage;
 
-        workerInstance.onerror = () => {
+        try {
+            workerInstance.postMessage(
+                {
+                    type: 'clip',
+                    requestId: job.requestId,
+                    channel: request.channel,
+                    sampleRate: request.sampleRate,
+                    gain: request.gain,
+                    columns: request.columns
+                },
+                [request.channel.buffer as ArrayBuffer]
+            );
+        } catch (error) {
             if (activeClip === job) {
                 activeClip = null;
-                reject(new Error('The denoise worker failed.'));
             }
-        };
-
-        workerInstance.postMessage(
-            {
-                type: 'clip',
-                requestId: job.requestId,
-                channel: request.channel,
-                sampleRate: request.sampleRate,
-                gain: request.gain,
-                columns: request.columns
-            },
-            [request.channel.buffer as ArrayBuffer]
-        );
+            reject(error);
+        }
     });
 }

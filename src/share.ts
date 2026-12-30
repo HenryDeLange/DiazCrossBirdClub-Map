@@ -4,24 +4,57 @@ export type ShareDetails = {
     url: string;
 }
 
-export function shareUrl({ title, text, url }: ShareDetails): Promise<void> {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        void navigator.clipboard.writeText(url).catch(() => undefined);
-    }
+export type ShareOutcome = 'shared' | 'copied' | 'prompted' | 'cancelled' | 'unavailable';
 
-    if (typeof navigator !== 'undefined' && navigator.share) {
-        const canShare = typeof navigator.canShare !== 'function' || navigator.canShare({ url });
+export async function shareUrl({ title, text, url }: ShareDetails): Promise<ShareOutcome> {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        const canShare = (() => {
+            if (typeof navigator.canShare !== 'function') {
+                return true;
+            }
+            try {
+                return navigator.canShare({ title, text, url });
+            } catch {
+                return false;
+            }
+        })();
 
         if (canShare) {
-            return navigator.share({ title, text, url }).catch(() => undefined);
+            try {
+                await navigator.share({ title, text, url });
+                return 'shared';
+            } catch (error) {
+                // The user dismissing the native share sheet is a cancellation,
+                // not a failure: do not fall through to a copy prompt.
+                if (typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError') {
+                    return 'cancelled';
+                }
+            }
+        }
+    }
+
+    return fallbackCopy(url);
+}
+
+async function fallbackCopy(url: string): Promise<ShareOutcome> {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        try {
+            await navigator.clipboard.writeText(url);
+            if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+                window.alert('Link copied to clipboard.');
+            }
+            return 'copied';
+        } catch {
+            // Clipboard access failed: fall through to the manual copy prompt.
         }
     }
 
     if (typeof window !== 'undefined') {
-        window.prompt('Copy link', url);
+        const response = window.prompt('Sharing failed. Copy this link:', url);
+        return response === null ? 'cancelled' : 'prompted';
     }
 
-    return Promise.resolve();
+    return 'unavailable';
 }
 
 export function getPageShareUrl(pathname: string, parameters: Record<string, string | number | undefined>): string {

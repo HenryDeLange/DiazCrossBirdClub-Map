@@ -1,4 +1,4 @@
-import { formatDateAndCoordinatesForClipboard, isValidDateInput, type Coordinates } from '../components/dateLocationUtils';
+import { calendarDateOrdinal, formatDateAndCoordinatesForClipboard, getLocalCalendarDateParts, getZonedCalendarDateParts, getZonedDateTime, isValidDateInput, type Coordinates } from '../components/dateLocationUtils';
 import { getWeightedTideLevel, type TidePrediction, type WeightedTideExtreme } from './tideData';
 import type { CurrentTideStatus, WaveChartPoint, WaveChartTick } from './tidesTypes';
 
@@ -11,7 +11,6 @@ const tideTimeFormatters = new Map<string, Intl.DateTimeFormat>();
 const tideClipboardTimeFormatters = new Map<string, Intl.DateTimeFormat>();
 const dateInputFormatters = new Map<string, Intl.DateTimeFormat>();
 const minutesOfDayFormatters = new Map<string, Intl.DateTimeFormat>();
-const zonedDateTimeFormatters = new Map<string, Intl.DateTimeFormat>();
 
 function getCachedTimeZoneFormatter(cache: Map<string, Intl.DateTimeFormat>, timeZone: string, locale: string | undefined, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
     let formatter = cache.get(timeZone);
@@ -104,8 +103,10 @@ export function getCurrentTideStatus(predictions: TidePrediction[], extremes: We
         return null;
     }
 
+    // Anchor on `now` so the calendar date is derived in the station
+    // timezone (the day containing the current station-local time).
     const minutesOfDay = getMinutesOfDayInTimeZone(now, timeZone);
-    const statusTime = getDateAtTimeInTimeZone(selectedDate, timeZone, Math.floor(minutesOfDay / 60), minutesOfDay % 60);
+    const statusTime = getDateAtTimeInTimeZone(now, timeZone, Math.floor(minutesOfDay / 60), minutesOfDay % 60);
     statusTime.setSeconds(now.getSeconds(), now.getMilliseconds());
     const currentLevel = getWeightedTideLevel(predictions, statusTime);
     const futureExtremes = extremes.filter((extreme) => extreme.time.getTime() > statusTime.getTime());
@@ -123,40 +124,38 @@ export function getCurrentTideStatus(predictions: TidePrediction[], extremes: We
     };
 }
 
-export function getWaveChartPoints(extremes: WeightedTideExtreme[], date: Date, scaleExtremes: WeightedTideExtreme[] = extremes): WaveChartPoint[] {
+export function getWaveChartPoints(extremes: WeightedTideExtreme[], date: Date, scaleExtremes: WeightedTideExtreme[] = extremes, timeZone: string = extremes[0]?.timeZone ?? 'UTC'): WaveChartPoint[] {
     const levels = scaleExtremes.map((extreme) => extreme.level);
     const minimumLevel = Math.min(...levels);
     const maximumLevel = Math.max(...levels);
     const levelPadding = Math.max((maximumLevel - minimumLevel) * 0.16, 0.1);
     const chartMinimum = minimumLevel - levelPadding;
     const chartMaximum = maximumLevel + levelPadding;
-    const chartStart = new Date(date);
-    chartStart.setHours(0, 0, 0, 0);
-    const chartEnd = new Date(chartStart);
-    chartEnd.setDate(chartEnd.getDate() + 1);
-    const firstTime = chartStart.getTime();
-    const lastTime = chartEnd.getTime();
-    const timeRange = Math.max(lastTime - firstTime, 1);
+    const selectedOrdinal = calendarDateOrdinal(getLocalCalendarDateParts(date));
 
     return extremes.map((extreme) => ({
-        x: CHART_LEFT + ((extreme.time.getTime() - firstTime) / timeRange) * CHART_WIDTH,
+        // Station-local wall-clock minutes from the selected date's
+        // midnight, so DST transitions (23/25-hour days) do not skew
+        // points relative to the fixed 24-hour ticks and marker.
+        x: CHART_LEFT + (wallMinutesFromSelectedDate(extreme.time, timeZone, selectedOrdinal) / MINUTES_PER_DAY) * CHART_WIDTH,
         y: CHART_TOP + ((chartMaximum - extreme.level) / (chartMaximum - chartMinimum)) * CHART_HEIGHT,
         extreme
     }));
 }
 
 export function getWaveChartTicks(date: Date, timeZone: string): WaveChartTick[] {
-    const chartStart = new Date(date);
-    chartStart.setHours(0, 0, 0, 0);
+    const selectedParts = getLocalCalendarDateParts(date);
 
-    return [0, 12, 24].map((hours) => {
-        const tickDate = new Date(chartStart);
-        tickDate.setHours(tickDate.getHours() + hours);
-        return {
-            x: CHART_LEFT + (hours / 24) * CHART_WIDTH,
-            label: hours === 24 ? '24:00' : formatAxisTime(tickDate, timeZone)
-        };
-    });
+    return [0, 12, 24].map((hours) => ({
+        x: CHART_LEFT + (hours / 24) * CHART_WIDTH,
+        label: hours === 24 ? '24:00' : formatAxisTime(getZonedDateTime(selectedParts, hours, 0, 0, timeZone), timeZone)
+    }));
+}
+
+function wallMinutesFromSelectedDate(value: Date, timeZone: string, selectedOrdinal: number): number {
+    const parts = getZonedCalendarDateParts(value, timeZone);
+    const dayOffset = calendarDateOrdinal(parts) - selectedOrdinal;
+    return dayOffset * MINUTES_PER_DAY + getMinutesOfDayInTimeZone(value, timeZone) + value.getSeconds() / 60;
 }
 
 export function getCurrentTimePoint(points: WaveChartPoint[], timeZone: string, now: Date): { x: number; y: number } | null {
@@ -183,34 +182,18 @@ export function getMinutesOfDayInTimeZone(value: Date, timeZone: string): number
     return hours * 60 + minutes;
 }
 
+/**
+ * Returns `hours:minutes` on the calendar date that `date` falls on in
+ * `timeZone` (not the browser-local date). DST policy: ambiguous wall
+ * times resolve to their earlier occurrence, and nonexistent wall times
+ * (DST gaps) are shifted forward by the gap length.
+ */
 export function getDateAtTimeInTimeZone(date: Date, timeZone: string, hours: number, minutes: number): Date {
-    const [year, month, day] = formatDateInput(date).split('-').map(Number);
-    const targetTime = Date.UTC(year, month - 1, day, hours, minutes);
-    let timestamp = targetTime;
-    const formatter = getCachedTimeZoneFormatter(zonedDateTimeFormatters, timeZone, 'en-US', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hourCycle: 'h23'
-    });
+    return getZonedDateTime(getZonedCalendarDateParts(date, timeZone), hours, minutes, 0, timeZone);
+}
 
-    for (let iteration = 0; iteration < 4; iteration += 1) {
-        const parts = formatter.formatToParts(new Date(timestamp));
-        const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((item) => item.type === type)?.value ?? 0);
-        const representedTime = Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'), part('second'));
-        const adjustment = targetTime - representedTime;
-
-        if (adjustment === 0) {
-            break;
-        }
-
-        timestamp += adjustment;
-    }
-
-    return new Date(timestamp);
+export function getZonedDateTimeForSelectedDate(date: Date, timeZone: string, hours: number, minutes: number): Date {
+    return getZonedDateTime(getLocalCalendarDateParts(date), hours, minutes, 0, timeZone);
 }
 
 export function createSmoothPath(points: WaveChartPoint[]): string {

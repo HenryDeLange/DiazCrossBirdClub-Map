@@ -18,13 +18,14 @@ import { SpeciesListControl } from './controls/species/SpeciesListControl';
 import { throttledFetchWithRetry } from './controls/species/throttledFetch';
 import type { ActiveSpeciesLayer, SpeciesLayerSelection } from './controls/species/types';
 import { TidesControl } from './controls/TidesControl';
-import { getInitialLayerState, type LayerState } from './layers/layerState';
+import { getInitialLayerState, persistLayerState, type LayerState } from './layers/layerState';
 import { SpeciesOccurrenceLayer, type SelectedOccurrenceHex, type SelectedOccurrenceScope } from './layers/SpeciesOccurrenceLayer';
 import { locationSources } from './locationSources';
 import type { LocationTabName } from './locationUtils';
 import { clearLocationPath, getInitialLocationKeys, resolveLocationSelection, setLocationPath } from './locationUtils';
 import './map.css';
 import { MapEvents } from './MapEvents';
+import { clampMapCenter, safeGetItem, safeSetItem } from './safeStorage';
 import { UserLocationProvider } from './UserLocationProvider';
 import { MapLayers } from './MapLayers';
 
@@ -613,11 +614,14 @@ export default function BirdingMap() {
     }, [closeOpenDrawerState, drawerBackTarget, handleDrawerBack, openDrawer]);
 
     useEffect(() => {
-        localStorage.setItem('mapLayerState', JSON.stringify(layerState));
+        persistLayerState(layerState);
     }, [layerState]);
 
     useEffect(() => {
-        localStorage.setItem('drawerHeight', String(drawerHeight));
+        const timeoutId = window.setTimeout(() => {
+            safeSetItem('drawerHeight', String(drawerHeight));
+        }, 250);
+        return () => window.clearTimeout(timeoutId);
     }, [drawerHeight]);
 
     useEffect(() => {
@@ -821,29 +825,29 @@ async function resolveGbifSpeciesKey(scientificName: string, signal: AbortSignal
 }
 
 type MapView = {
-    center: typeof defaultMapCenter;
+    center: { lat: number; lng: number };
     zoom: number;
 }
 
 function getStoredMapView(): MapView {
     const center = getStoredMapCenter();
-    const storedZoomValue = localStorage.getItem('mapZoom');
+    const storedZoomValue = safeGetItem('mapZoom');
     const storedZoom = storedZoomValue === null ? Number.NaN : Number(storedZoomValue);
     const zoom = Number.isFinite(storedZoom) ? Math.min(Math.max(storedZoom, 0), maxMapZoom) : defaultMapZoom;
 
     return { center, zoom };
 }
 
-function getStoredMapCenter(): typeof defaultMapCenter {
-    const storedCenter = localStorage.getItem('mapCenter');
+function getStoredMapCenter(): { lat: number; lng: number } {
+    const storedCenter = safeGetItem('mapCenter');
     if (!storedCenter) {
         return defaultMapCenter;
     }
 
     try {
-        const parsedCenter: unknown = JSON.parse(storedCenter);
-        if (isMapCenter(parsedCenter)) {
-            return parsedCenter;
+        const parsed: unknown = JSON.parse(storedCenter);
+        if (isMapCenter(parsed)) {
+            return clampMapCenter(parsed);
         }
     }
     catch {
@@ -853,7 +857,7 @@ function getStoredMapCenter(): typeof defaultMapCenter {
     return defaultMapCenter;
 }
 
-function isMapCenter(value: unknown): value is typeof defaultMapCenter {
+function isMapCenter(value: unknown): value is { lat: number; lng: number } {
     if (!value || typeof value !== 'object') {
         return false;
     }
@@ -870,7 +874,7 @@ function getDefaultDrawerHeight(viewportHeight: number): number {
 }
 
 function getStoredDrawerHeight(viewportHeight: number): number {
-    const storedValue = localStorage.getItem('drawerHeight');
+    const storedValue = safeGetItem('drawerHeight');
     const storedHeight = storedValue === null ? Number.NaN : Number(storedValue);
     return Number.isFinite(storedHeight) ? clampDrawerHeight(storedHeight, viewportHeight) : getDefaultDrawerHeight(viewportHeight);
 }

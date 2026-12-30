@@ -21,9 +21,7 @@
       "properties": {
         "name": "Kleinemonde",
         "description": "There is some good birding spots at Kleinemonde town.",
-        "linkMap": "https://maps.app.goo.gl/YzuL2kAAHes29LpQ9",
-        "linkDocument": "",
-        "linkWeb": ""
+        "linkMap": "https://maps.app.goo.gl/YzuL2kAAHes29LpQ9"
       },
       "geometry": {
         "type": "Polygon",

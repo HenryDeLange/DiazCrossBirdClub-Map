@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatCoordinate, isValidDateInput, roundCoordinate, type Coordinates } from './dateLocationUtils';
 
 export type LocationStatus = 'idle' | 'loading' | 'success' | 'error';
@@ -15,9 +15,13 @@ type UseCoordinateInputsOptions = {
 type CoordinateInputsState = {
     latitudeInput: string;
     longitudeInput: string;
+    latitudeError: string | null;
+    longitudeError: string | null;
     locationStatus: LocationStatus;
     handleCoordinateInput: (kind: keyof Coordinates, value: string) => void;
     normalizeCoordinateInput: (kind: keyof Coordinates) => void;
+    handleCoordinateFocus: (kind: keyof Coordinates) => void;
+    handleCoordinateBlur: (kind: keyof Coordinates) => void;
     requestCurrentLocation: () => void;
 }
 
@@ -27,12 +31,34 @@ export function useCoordinateInputs({ dateValue, coordinates, onCoordinatesChang
     const [latitudeInput, setLatitudeInput] = useState(formatCoordinate(coordinates.latitude, coordinatePrecision));
     const [longitudeInput, setLongitudeInput] = useState(formatCoordinate(coordinates.longitude, coordinatePrecision));
     const [locationStatus, setLocationStatus] = useState<LocationStatus>(requestLocationOnMount ? 'loading' : 'idle');
+    const focusedKindRef = useRef<keyof Coordinates | null>(null);
+    const dirtyKindsRef = useRef<Set<keyof Coordinates>>(new Set());
+    const previousCoordinatesRef = useRef<Coordinates>(coordinates);
 
     const updateLocationInputs = useCallback((nextCoordinates: Coordinates) => {
         onCoordinatesChange(nextCoordinates);
         setLatitudeInput(formatCoordinate(nextCoordinates.latitude, coordinatePrecision));
         setLongitudeInput(formatCoordinate(nextCoordinates.longitude, coordinatePrecision));
     }, [coordinatePrecision, onCoordinatesChange]);
+
+    // Sync later prop changes into the input strings, but never while the
+    // field is focused or holds an uncommitted edit.
+    useEffect(() => {
+        const previous = previousCoordinatesRef.current;
+        previousCoordinatesRef.current = coordinates;
+        if (previous.latitude === coordinates.latitude && previous.longitude === coordinates.longitude) {
+            return;
+        }
+
+        if (focusedKindRef.current !== 'latitude' && !dirtyKindsRef.current.has('latitude')) {
+            const formatted = formatCoordinate(coordinates.latitude, coordinatePrecision);
+            setLatitudeInput((current) => (current !== formatted ? formatted : current));
+        }
+        if (focusedKindRef.current !== 'longitude' && !dirtyKindsRef.current.has('longitude')) {
+            const formatted = formatCoordinate(coordinates.longitude, coordinatePrecision);
+            setLongitudeInput((current) => (current !== formatted ? formatted : current));
+        }
+    }, [coordinates, coordinatePrecision]);
 
     useEffect(() => {
         if (!requestLocationOnMount) {
@@ -68,10 +94,23 @@ export function useCoordinateInputs({ dateValue, coordinates, onCoordinatesChang
         onInputValidityChange?.(isValidDateInput(dateValue) && hasValidLatitude && hasValidLongitude);
     }, [dateValue, latitudeInput, longitudeInput, onInputValidityChange]);
 
+    const handleCoordinateFocus = useCallback((kind: keyof Coordinates) => {
+        focusedKindRef.current = kind;
+    }, []);
+
+    const handleCoordinateBlur = useCallback((kind: keyof Coordinates) => {
+        if (focusedKindRef.current === kind) {
+            focusedKindRef.current = null;
+        }
+        dirtyKindsRef.current.delete(kind);
+    }, []);
+
     const handleCoordinateInput = useCallback((kind: keyof Coordinates, value: string) => {
         if (!decimalInputPattern.test(value)) {
             return;
         }
+
+        dirtyKindsRef.current.add(kind);
 
         if (kind === 'latitude') {
             setLatitudeInput(value);
@@ -141,11 +180,31 @@ export function useCoordinateInputs({ dateValue, coordinates, onCoordinatesChang
     return {
         latitudeInput,
         longitudeInput,
+        latitudeError: getRangeError(latitudeInput, 'latitude'),
+        longitudeError: getRangeError(longitudeInput, 'longitude'),
         locationStatus,
         handleCoordinateInput,
         normalizeCoordinateInput,
+        handleCoordinateFocus,
+        handleCoordinateBlur,
         requestCurrentLocation
     };
+}
+
+function getRangeError(value: string, kind: keyof Coordinates): string | null {
+    // Incomplete entries ('' / '-' / '.' / '-.') are still being typed, so
+    // stay silent and preserve the decimal-entry flow.
+    if (isIncompleteCoordinateInput(value)) {
+        return null;
+    }
+
+    const numericValue = Number(value);
+    if (!Number.isFinite(numericValue)) {
+        return null;
+    }
+
+    const [minimum, maximum, label] = kind === 'latitude' ? [-90, 90, 'Latitude'] : [-180, 180, 'Longitude'];
+    return numericValue >= minimum && numericValue <= maximum ? null : `${label} must be between ${minimum} and ${maximum}.`;
 }
 
 function requestGeolocation(precision: number, onSuccess: (coordinates: Coordinates) => void, onError: () => void): void {
