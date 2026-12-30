@@ -1,7 +1,6 @@
 import { AudioLines, AudioLinesOff, AudioLinesX, Loader, SkipBack, SkipForward, SquareCheckBig, SquareMinus, SquarePlus } from 'lucide-react';
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { useTheme } from '../theme/useTheme';
-import { spectrogramFrequencyBounds } from './audioProcessing';
 import styles from './AudioPage.module.css';
 import type { ClipView, DenoiseIntensity, FrequencyAxis, KeepBand, Recording, TrimHandleName } from './audioTypes';
 import { denoiseIntensityLabel, denoiseIntensitySteps, formatTimestamp, keyboardLargeNudgeSeconds, keyboardNudgeSeconds, minClipSeconds, splitTimestamp } from './audioUtils';
@@ -195,10 +194,6 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
     // Last seek position (click or keyboard), so arrow keys move relative to
     // where the user last sought instead of always from the clip start.
     const [seekPosition, setSeekPosition] = useState<number | null>(null);
-    // Non-drag band range (kHz) for the keyboard-operable Add/Remove controls
-    // shown while a band tool is armed.
-    const [bandLowKhz, setBandLowKhz] = useState('2');
-    const [bandHighKhz, setBandHighKhz] = useState('4');
     const activeTheme: SpectrogramThemeName = isDarkMode ? 'dark' : 'light';
     const currentStart = draftTrim ? draftTrim.start : trimStart;
     const currentEnd = draftTrim ? draftTrim.end : trimEnd;
@@ -678,28 +673,6 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
         seekRef.current(next);
     }, [activeBandTool, denoisingBusy, effectiveSeekPosition, recording.duration, trimEnd, trimStart]);
 
-    // Non-drag band entry: apply the typed kHz range through the same
-    // add/remove paths as a drag, so merges and splits behave identically.
-    const applyBandRange = useCallback(() => {
-        if (!activeBandTool || denoisingBusy) {
-            return;
-        }
-
-        const { minHz, maxHz } = spectrogramFrequencyBounds(recording.buffer.sampleRate);
-        const lowHz = Math.max(minHz, Math.min(maxHz, Number(bandLowKhz) * 1000));
-        const highHz = Math.max(minHz, Math.min(maxHz, Number(bandHighKhz) * 1000));
-
-        if (!Number.isFinite(lowHz) || !Number.isFinite(highHz) || highHz <= lowHz) {
-            return;
-        }
-
-        if (activeBandTool === 'draw') {
-            onKeepBandAdd(lowHz, highHz);
-        } else {
-            onRemoveBandRange(lowHz, highHz);
-        }
-    }, [activeBandTool, bandHighKhz, bandLowKhz, denoisingBusy, onKeepBandAdd, onRemoveBandRange, recording.buffer.sampleRate]);
-
     // One toggle per tool: arming one disarms the other, so the graphic is
     // never in two band modes at once and the drafts never leak between them.
     // The checkmark commits staged edits; leaving a mode keeps them staged for
@@ -786,46 +759,6 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                             );
                         })}
                     </div>
-                    {activeBandTool && (
-                        <form
-                            className={styles.bandRangeForm}
-                            aria-label={activeBandTool === 'draw' ? 'Add a frequency band by range' : 'Remove a frequency band by range'}
-                            onSubmit={(event) => {
-                                event.preventDefault();
-                                applyBandRange();
-                            }}
-                        >
-                            <label>
-                                Low (kHz)
-                                <input
-                                    type='number'
-                                    inputMode='decimal'
-                                    min={spectrogramFrequencyBounds(recording.buffer.sampleRate).minHz / 1000}
-                                    max={spectrogramFrequencyBounds(recording.buffer.sampleRate).maxHz / 1000}
-                                    step='0.5'
-                                    value={bandLowKhz}
-                                    disabled={denoisingBusy}
-                                    onChange={(event) => setBandLowKhz(event.target.value)}
-                                />
-                            </label>
-                            <label>
-                                High (kHz)
-                                <input
-                                    type='number'
-                                    inputMode='decimal'
-                                    min={spectrogramFrequencyBounds(recording.buffer.sampleRate).minHz / 1000}
-                                    max={spectrogramFrequencyBounds(recording.buffer.sampleRate).maxHz / 1000}
-                                    step='0.5'
-                                    value={bandHighKhz}
-                                    disabled={denoisingBusy}
-                                    onChange={(event) => setBandHighKhz(event.target.value)}
-                                />
-                            </label>
-                            <button type='submit' disabled={denoisingBusy}>
-                                {activeBandTool === 'draw' ? 'Add band' : 'Remove band'}
-                            </button>
-                        </form>
-                    )}
                     <span className={styles.frequencyUnit}>{frequencyAxis.unit}</span>
                 </div>
             </div>
