@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react';
+import { safeGetItem, safeSetJson } from '../safeStorage';
 
 export type LayerState = {
     baseLayer: string;
@@ -19,8 +20,12 @@ export const defaultLayerState: LayerState = {
     }
 };
 
+export function persistLayerState(state: LayerState): void {
+    safeSetJson('mapLayerState', state);
+}
+
 export function getInitialLayerState(): LayerState {
-    const raw = localStorage.getItem('mapLayerState');
+    const raw = safeGetItem('mapLayerState');
 
     if (!raw) {
         return defaultLayerState;

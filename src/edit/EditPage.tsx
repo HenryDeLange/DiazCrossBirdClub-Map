@@ -13,6 +13,7 @@ import type { FeatureProps } from '../map/geojson/types';
 import type { LocationTabName } from '../map/locationUtils';
 import { getGeoJsonFile, getGeoJsonFiles, getGitHubFileUrl, type GitHubGeoJsonFile } from './editGithub';
 import { EditorMap } from './EditorMap';
+import { removeEditorFeature, reorderEditorFeature, updateFeatureProperties } from './editorFeatureOperations';
 import styles from './EditPage.module.css';
 import { FeaturePropertiesEditor } from './FeaturePropertiesEditor';
 import { validateFeatureCollection, type EditorFeature } from './geojsonValidation';
@@ -368,58 +369,16 @@ export default function EditPage() {
     }, []);
 
     const updateProperties = useCallback((properties: FeatureProps) => {
-        setActiveDocument((current) => {
-            if (!current?.features[selectedFeature]) {
-                return current;
-            }
-            const features = [...current.features];
-            const selected = features[selectedFeature];
-            let selectedProperties = properties;
-            if (selected.geometry.type === 'Point' && properties.category !== selected.properties.category) {
-                if (properties.category === 'title') {
-                    let isCoastal = properties.isCoastal;
-                    features.forEach((item, index) => {
-                        if (index !== selectedFeature && item.geometry.type === 'Point' && item.properties.category === 'title') {
-                            if (item.properties.isCoastal !== undefined) {
-                                isCoastal = item.properties.isCoastal;
-                            }
-                            const demotedProperties: FeatureProps = { ...item.properties, category: 'spot' };
-                            delete demotedProperties.isCoastal;
-                            features[index] = { ...item, properties: demotedProperties };
-                        }
-                    });
-                    selectedProperties = { ...properties };
-                    if (isCoastal !== undefined) {
-                        selectedProperties.isCoastal = isCoastal;
-                    }
-                }
-                else if (selected.properties.category === 'title') {
-                    const replacementIndex = features.findIndex((item, index) => index !== selectedFeature && item.geometry.type === 'Point');
-                    if (replacementIndex < 0) {
-                        if (features.length > 1) {
-                            return current;
-                        }
-                    }
-                    else {
-                        const replacement = features[replacementIndex];
-                        const replacementProperties: FeatureProps = { ...replacement.properties, category: 'title' };
-                        const isCoastal = selected.properties.isCoastal ?? properties.isCoastal ?? replacement.properties.isCoastal;
-                        if (isCoastal !== undefined) {
-                            replacementProperties.isCoastal = isCoastal;
-                        }
-                        else {
-                            delete replacementProperties.isCoastal;
-                        }
-                        features[replacementIndex] = { ...replacement, properties: replacementProperties };
-                    }
-                    selectedProperties = { ...properties };
-                    delete selectedProperties.isCoastal;
-                }
-            }
-            features[selectedFeature] = { ...selected, properties: selectedProperties };
-            return { ...current, dirty: true, features };
-        });
-    }, [selectedFeature]);
+        if (!activeDocument) {
+            return;
+        }
+        const result = updateFeatureProperties(activeDocument.features, selectedFeature, properties);
+        if (!result) {
+            return;
+        }
+        setActiveDocument({ ...activeDocument, dirty: true, features: result.features });
+        setSelectedFeature(result.selectedIndex);
+    }, [activeDocument, selectedFeature]);
 
     const handleSetEditorMode = (mode: EditorMode) => {
         if (mode === editorMode) {
@@ -436,7 +395,7 @@ export default function EditPage() {
         setEditorMode(mode);
     };
 
-    const handleRawGeoJsonChange = (value: string) => {
+    const handleRawGeoJsonChange = (value: string): boolean => {
         setRawGeoJson(value);
         setClipboardFeedback('');
         clearGeometryHistory();
@@ -447,20 +406,24 @@ export default function EditPage() {
         }
         catch {
             setRawErrors(['Raw GeoJSON must be valid JSON.']);
-            return;
+            return false;
         }
         const result = validateFeatureCollection(parsed);
         if (!result.valid) {
             setRawErrors(result.errors);
-            return;
+            return false;
         }
         const collection = parsed as FeatureCollection<Geometry, FeatureProps>;
         setRawErrors([]);
         setActiveDocument((current) => current ? { ...current, dirty: true, features: collection.features as EditorFeature[] } : current);
         setSelectedFeature((current) => Math.min(current, collection.features.length - 1));
+        return true;
     };
 
     const handleCopyRawGeoJson = async () => {
+        if (isBusy) {
+            return;
+        }
         try {
             await navigator.clipboard.writeText(rawGeoJson);
             setClipboardFeedback('Copied.');
@@ -472,11 +435,15 @@ export default function EditPage() {
     };
 
     const handlePasteRawGeoJson = async () => {
+        if (isBusy) {
+            return;
+        }
         try {
             const text = await navigator.clipboard.readText();
-            handleRawGeoJsonChange(text);
-            setClipboardFeedback('Pasted.');
-            setError('');
+            if (handleRawGeoJsonChange(text)) {
+                setClipboardFeedback('Pasted.');
+                setError('');
+            }
         }
         catch {
             setError('Clipboard access is unavailable. Allow clipboard access or paste with the keyboard shortcut.');
@@ -487,37 +454,26 @@ export default function EditPage() {
         if (!activeDocument) {
             return;
         }
-        const nextIndex = index + direction;
-        if (nextIndex < 0 || nextIndex >= activeDocument.features.length) {
+        const result = reorderEditorFeature(activeDocument.features, index, direction);
+        if (!result) {
             return;
         }
-        const features = [...activeDocument.features];
-        [features[index], features[nextIndex]] = [features[nextIndex], features[index]];
         clearGeometryHistory();
-        setActiveDocument({ ...activeDocument, dirty: true, features });
-        setSelectedFeature(nextIndex);
+        setActiveDocument({ ...activeDocument, dirty: true, features: result.features });
+        setSelectedFeature(result.selectedIndex);
     };
 
     const deleteFeature = (index: number) => {
         if (!activeDocument) {
             return;
         }
-        const features = activeDocument.features.filter((_feature, featureIndex) => featureIndex !== index);
-        if (activeDocument.features[index]?.properties.category === 'title') {
-            const replacementIndex = features.findIndex((item) => item.geometry.type === 'Point');
-            if (replacementIndex < 0) {
-                return;
-            }
-            features[replacementIndex] = {
-                ...features[replacementIndex],
-                properties: { ...features[replacementIndex].properties, category: 'title' }
-            };
+        const result = removeEditorFeature(activeDocument.features, index, selectedFeature);
+        if (!result) {
+            return;
         }
         clearGeometryHistory();
-        setActiveDocument({ ...activeDocument, dirty: true, features });
-        setSelectedFeature((selected) => selected === index
-            ? Math.min(index, features.length - 1)
-            : selected > index ? selected - 1 : selected);
+        setActiveDocument({ ...activeDocument, dirty: true, features: result.features });
+        setSelectedFeature(result.selectedIndex);
     };
 
     const handleOpenGitHubEditor = async () => {
@@ -531,6 +487,11 @@ export default function EditPage() {
             return;
         }
         githubTab.opener = null;
+        // Snapshot the document before awaiting the clipboard so edits made
+        // while the write is pending cannot leak into the copied JSON.
+        const snapshot = JSON.parse(JSON.stringify(activeDocument.features)) as EditorFeature[];
+        const snapshotPath = activeDocument.path;
+        const snapshotIsNew = activeDocument.isNew;
         setBusy('handoff');
         setError('');
         try {
@@ -539,10 +500,10 @@ export default function EditPage() {
             }
             const collection: FeatureCollection<Geometry, FeatureProps> = {
                 type: 'FeatureCollection',
-                features: activeDocument.features
+                features: snapshot
             };
             await navigator.clipboard.writeText(`${JSON.stringify(collection, null, 2)}\n`);
-            const url = getGitHubFileUrl(activeDocument.path, activeDocument.isNew ? 'new' : 'edit');
+            const url = getGitHubFileUrl(snapshotPath, snapshotIsNew ? 'new' : 'edit');
             githubTab.location.replace(url);
         }
         catch (handoffError) {
@@ -657,13 +618,13 @@ export default function EditPage() {
 
                 <aside className={styles.sidePanel} id='editor-panel' aria-label='GeoJSON editor'>
                     <div className={styles.panelHeader}>
-                        {(activeDocument || isCreating) && <button type='button' className={styles.ghostIconButton} onClick={handleBackToLocations} title='Back to locations' aria-label='Back to locations'><ArrowLeft /></button>}
+                        {(activeDocument || isCreating) && <button type='button' className={styles.ghostIconButton} onClick={handleBackToLocations} disabled={isBusy} title='Back to locations' aria-label='Back to locations'><ArrowLeft /></button>}
                         <h2>{activeDocument ? activeDocument.name : isCreating ? 'New location' : 'Locations'}</h2>
                         {activeDocument && <button
                             type='button'
                             className={styles.modeHeaderButton}
                             onClick={() => handleSetEditorMode(editorMode === 'fields' ? 'raw' : 'fields')}
-                            disabled={editorMode === 'raw' && rawErrors.length > 0}
+                            disabled={isBusy || (editorMode === 'raw' && rawErrors.length > 0)}
                             title={editorMode === 'fields' ? 'Show JSON' : 'Show Fields'}
                         >{editorMode === 'fields' ? 'Show JSON' : 'Show Fields'}</button>}
                     </div>
@@ -714,14 +675,14 @@ export default function EditPage() {
                             {activeDocument && editorMode === 'fields' && <div className={`${styles.featureList} ${locationSectionCollapsed ? styles.featureListCollapsed : ''}`} id='editor-feature-list'>
                                 {activeDocument.features.map((item, index) => (
                                     <div className={styles.featureRow} key={`${index}-${item.id ?? item.properties.name}`}>
-                                        <button type='button' className={styles.featureButton} aria-pressed={selectedFeature === index} onClick={() => { setSelectedFeature(index); setMobileEditorTab('properties'); }}>
+                                        <button type='button' className={styles.featureButton} aria-pressed={selectedFeature === index} disabled={isBusy} onClick={() => { setSelectedFeature(index); setMobileEditorTab('properties'); }}>
                                             <FeatureGeometryIcon geometryType={item.geometry.type} />
                                             <span>{item.properties.name || 'Unnamed feature'}</span>
                                             {item.properties.category === 'title' && <span className={styles.titleTag}>Title</span>}
                                         </button>
                                         <div className={styles.rowActions}>
-                                            <button type='button' className={styles.orderButton} title='Move up' aria-label='Move up' onClick={() => reorderFeature(index, -1)} disabled={index === 0 || isBusy}><ChevronUp /></button>
-                                            <button type='button' className={styles.orderButton} title='Move down' aria-label='Move down' onClick={() => reorderFeature(index, 1)} disabled={index >= activeDocument.features.length - 1 || isBusy}><ChevronDown /></button>
+                                            <button type='button' className={styles.orderButton} title='Move up' aria-label='Move up' onClick={() => reorderFeature(index, -1)} disabled={index === 0 || (index === 1 && activeDocument.features[0]?.properties.category === 'title') || isBusy}><ChevronUp /></button>
+                                            <button type='button' className={styles.orderButton} title='Move down' aria-label='Move down' onClick={() => reorderFeature(index, 1)} disabled={index >= activeDocument.features.length - 1 || item.properties.category === 'title' || isBusy}><ChevronDown /></button>
                                             <button type='button' className={styles.orderButton} title='Remove feature' aria-label='Remove feature' onClick={() => deleteFeature(index)} disabled={isBusy || (item.properties.category === 'title' && pointCount === 1)}><Trash2 /></button>
                                         </div>
                                     </div>
@@ -772,13 +733,13 @@ export default function EditPage() {
                                     <div className={styles.rawEditorHeader}>
                                         <h3 className={styles.sectionTitle}>GeoJSON</h3>
                                         <div className={styles.rawEditorActions}>
-                                        <button type='button' className={styles.iconButton} onClick={() => void handleCopyRawGeoJson()} title='Copy raw GeoJSON' aria-label='Copy raw GeoJSON'><Clipboard /></button>
-                                        <button type='button' className={styles.iconButton} onClick={() => void handlePasteRawGeoJson()} title='Paste GeoJSON from clipboard' aria-label='Paste GeoJSON from clipboard'><ClipboardPaste /></button>
+                                        <button type='button' className={styles.iconButton} onClick={() => void handleCopyRawGeoJson()} disabled={isBusy} title='Copy raw GeoJSON' aria-label='Copy raw GeoJSON'><Clipboard /></button>
+                                        <button type='button' className={styles.iconButton} onClick={() => void handlePasteRawGeoJson()} disabled={isBusy} title='Paste GeoJSON from clipboard' aria-label='Paste GeoJSON from clipboard'><ClipboardPaste /></button>
                                         {clipboardFeedback && <span role='status'>{clipboardFeedback}</span>}
                                         </div>
                                     </div>
                                     <div className={styles.rawEditorPanel}>
-                                        <textarea className={styles.rawEditor} aria-label='Raw GeoJSON' spellCheck={false} value={rawGeoJson} onChange={(event) => handleRawGeoJsonChange(event.target.value)} />
+                                        <textarea className={styles.rawEditor} aria-label='Raw GeoJSON' spellCheck={false} value={rawGeoJson} disabled={isBusy} onChange={(event) => handleRawGeoJsonChange(event.target.value)} />
                                     </div>
                                 </>}
                         </section>}

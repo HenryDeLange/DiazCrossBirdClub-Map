@@ -191,6 +191,9 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
     // discarded.
     const [activeBandTool, setActiveBandTool] = useState<BandTool>(null);
     const [draftBand, setDraftBand] = useState<{ top: number; bottom: number } | null>(null);
+    // Last seek position (click or keyboard), so arrow keys move relative to
+    // where the user last sought instead of always from the clip start.
+    const [seekPosition, setSeekPosition] = useState<number | null>(null);
     const activeTheme: SpectrogramThemeName = isDarkMode ? 'dark' : 'light';
     const currentStart = draftTrim ? draftTrim.start : trimStart;
     const currentEnd = draftTrim ? draftTrim.end : trimEnd;
@@ -237,12 +240,14 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
     // observing happens once while remeasuring still uses current positions.
     const measureCropLabelsRef = useRef<() => void>(() => {});
 
-    // Remeasure the crop-time labels after every commit — including each drag
-    // frame, which re-renders through draftTrim — so the wrap thresholds
-    // recompute from the live geometry. The end badge is measured wherever it
-    // currently renders (in the end handle on its own row, stacked into the
-    // start handle), so the decision is recomputed on every frame and the
-    // labels unwrap again as soon as the handles are pulled apart.
+    // Measure only when the inputs to the wrap decision change: crop
+    // geometry (startPercent/endPercent), label content (currentStart/
+    // currentEnd), or the current placement (the end badge moves between
+    // slots). Unrelated re-renders no longer re-read layout, and the
+    // ResizeObserver below covers graphic-size changes. The end badge is
+    // measured wherever it currently renders, so the decision recomputes
+    // after a placement change and the labels unwrap as soon as the
+    // handles are pulled apart.
     useLayoutEffect(() => {
         const measure = () => {
             const graphic = graphicRef.current;
@@ -272,7 +277,7 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
 
         measureCropLabelsRef.current = measure;
         measure();
-    });
+    }, [cropLabelPlacement, currentEnd, currentStart, endPercent, startPercent]);
 
     useEffect(() => {
         const canvas = canvasRef.current;
@@ -431,22 +436,33 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
             }
         };
 
-        const finish = () => {
+        const cleanup = () => {
             window.removeEventListener('pointermove', move);
             window.removeEventListener('pointerup', finish);
-            window.removeEventListener('pointercancel', finish);
+            window.removeEventListener('pointercancel', cancel);
 
             if (frame !== 0) {
                 window.cancelAnimationFrame(frame);
                 frame = 0;
             }
+        };
 
+        const finish = () => {
+            cleanup();
             commitTrim(handle, latest);
+        };
+
+        // A cancelled gesture (browser takeover, interruption) never commits:
+        // cancel any pending flush first, then drop the draft so the handles
+        // return to the trim captured at pointer down.
+        const cancel = () => {
+            cleanup();
+            setDraftTrim(null);
         };
 
         window.addEventListener('pointermove', move);
         window.addEventListener('pointerup', finish);
-        window.addEventListener('pointercancel', finish);
+        window.addEventListener('pointercancel', cancel);
     }, [clampTrim, commitTrim, denoisingBusy, recording]);
 
     const handleTrimKeyDown = useCallback((handle: TrimHandleName, event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -496,8 +512,10 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
         const target = event.target as HTMLElement;
 
         // Trim handles keep their own gesture, so presses landing on them
-        // never start a band.
-        if (target.closest('[role="slider"]')) {
+        // never start a band. The graphic itself is also a slider (seek),
+        // so only a nested slider counts here.
+        const nestedSlider = target.closest('[role="slider"]');
+        if (nestedSlider && nestedSlider !== event.currentTarget) {
             return;
         }
 
@@ -583,7 +601,8 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
             return;
         }
 
-        if ((event.target as HTMLElement).closest('[role="slider"]')) {
+        const nestedSlider = (event.target as HTMLElement).closest('[role="slider"]');
+        if (nestedSlider && nestedSlider !== event.currentTarget) {
             return;
         }
 
@@ -600,8 +619,59 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
         }
 
         const fraction = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+        setSeekPosition(fraction * recording.duration);
         seekRef.current(fraction * recording.duration);
     }, [activeBandTool, denoisingBusy, recording.duration]);
+
+    // Clamped on read so a trim change can never leave the seek position
+    // outside the current clip.
+    const effectiveSeekPosition = seekPosition === null
+        ? trimStart
+        : Math.min(trimEnd, Math.max(trimStart, seekPosition));
+
+    // Keyboard seek on the focused graphic: arrow keys move the preview
+    // cursor by the same nudges as the trim sliders (Shift for large steps),
+    // Home/End jump to the clip edges. Trim sliders keep their own keys, so
+    // only handle events targeted at the graphic container itself.
+    const handleGraphicKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
+        if (event.target !== event.currentTarget || activeBandTool || denoisingBusy || recording.duration === 0) {
+            return;
+        }
+
+        const delta = event.shiftKey ? keyboardLargeNudgeSeconds : keyboardNudgeSeconds;
+        const current = effectiveSeekPosition;
+        let next: number;
+
+        switch (event.key) {
+            case 'ArrowLeft':
+            case 'ArrowDown':
+                next = current - delta;
+                break;
+            case 'ArrowRight':
+            case 'ArrowUp':
+                next = current + delta;
+                break;
+            case 'Home':
+                next = trimStart;
+                break;
+            case 'PageUp':
+                next = current + delta * 5;
+                break;
+            case 'PageDown':
+                next = current - delta * 5;
+                break;
+            case 'End':
+                next = trimEnd;
+                break;
+            default:
+                return;
+        }
+
+        event.preventDefault();
+        next = Math.min(trimEnd, Math.max(trimStart, next));
+        setSeekPosition(next);
+        seekRef.current(next);
+    }, [activeBandTool, denoisingBusy, effectiveSeekPosition, recording.duration, trimEnd, trimStart]);
 
     // One toggle per tool: arming one disarms the other, so the graphic is
     // never in two band modes at once and the drafts never leak between them.
@@ -696,6 +766,8 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                 <div
                     ref={graphicRef}
                     className={`${styles.spectrogram} ${activeBandTool ? styles.spectrogramBandDrawing : ''}`}
+                    role='group'
+                    aria-label='Clip spectrogram with separate seek and trim controls'
                     onClick={handleSpectrogramClick}
                     onPointerDown={handleBandPointerDown}
                 >
@@ -706,7 +778,18 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                     />
                     <div data-trim-mask className={styles.trimMask} style={{ left: 0, width: `${startPercent}%` }} aria-hidden='true' />
                     <div data-trim-mask className={styles.trimMask} style={{ left: `${endPercent}%`, width: `${Math.max(0, 100 - endPercent)}%` }} aria-hidden='true' />
-                    <div ref={playbackProgressRef} className={`${styles.playbackProgress} ${isPlaying ? styles.playbackProgressVisible : ''}`} aria-hidden='true' />
+                    <div
+                        ref={playbackProgressRef}
+                        className={`${styles.playbackProgress} ${isPlaying ? styles.playbackProgressVisible : ''}`}
+                        role='slider'
+                        tabIndex={0}
+                        aria-label='Seek within clip (arrow keys)'
+                        aria-valuemin={trimStart}
+                        aria-valuemax={trimEnd}
+                        aria-valuenow={effectiveSeekPosition}
+                        aria-valuetext={formatTimestamp(effectiveSeekPosition)}
+                        onKeyDown={handleGraphicKeyDown}
+                    />
                     {/* Clip length between the two crop-line badges. The wrap
                         arrangement is recomputed from the measured labels on
                         every render (see pickCropLabelPlacement), so the pill

@@ -4,6 +4,20 @@
         {
             "type": "Feature",
             "properties": {
+                "name": "Alexandria",
+                "category": "title"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    26.367526259534856,
+                    -33.6989688313117
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
                 "name": "Alexandria Forest - Office Trail",
                 "description": "The area around the SANParks office can be good for birding. There is a day trail starting from the office, but you need to pay.",
                 "road": "birding"

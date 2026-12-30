@@ -52,7 +52,7 @@ export function getAstronomyData(date: Date, latitude: number, longitude: number
         sunTimes,
         moonTimes,
         moonIllumination,
-        twilightSegments: buildTwilightSegments(date, sunTimes),
+        twilightSegments: buildTwilightSegments(date, sunTimes, latitude, longitude),
         birdingSegments: buildBirdingSegments(date, sunTimes),
         moonSegment: buildMoonSegment(date, latitude, longitude),
         date,
@@ -61,10 +61,29 @@ export function getAstronomyData(date: Date, latitude: number, longitude: number
     };
 }
 
-function buildTwilightSegments(date: Date, sunTimes: SunCalc.SunTimes): TimelineSegment[] {
+function buildTwilightSegments(date: Date, sunTimes: SunCalc.SunTimes, latitude: number, longitude: number): TimelineSegment[] {
     const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate());
     const dayEnd = new Date(dayStart);
     dayEnd.setDate(dayEnd.getDate() + 1);
+    // Polar day/night: SunCalc omits sunrise/sunset (invalid dates) when the
+    // sun never crosses the horizon. Branch explicitly instead of filtering
+    // surviving boundaries into synthetic segments.
+    if (!isValidDate(sunTimes.sunrise) || !isValidDate(sunTimes.sunset)) {
+        const solarNoon = isValidDate(sunTimes.solarNoon) ? sunTimes.solarNoon : new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12);
+        const isPolarDay = SunCalc.getPosition(solarNoon, latitude, longitude).altitude > 0;
+        if (isPolarDay) {
+            return [createSegment(
+                'polar-day',
+                'Polar day',
+                'The sun stays above the horizon all day. Daylight continues through the night.',
+                dayStart,
+                dayEnd,
+                twilightPalette.midday,
+                dayStart
+            )];
+        }
+        return buildPolarNightSegments(dayStart, dayEnd, sunTimes);
+    }
     const midnightWindow = getMidnightWindow(dayStart, dayEnd, sunTimes.nadir, sunTimes.nightEnd);
     const midnightStart = midnightWindow?.start ?? null;
     const timelineStart = midnightStart !== null && midnightStart < dayStart ? midnightStart : dayStart;
@@ -117,6 +136,42 @@ function buildTwilightSegments(date: Date, sunTimes: SunCalc.SunTimes): Timeline
             definition.color,
             dayStart
         )];
+    });
+}
+
+// Polar night: the Sun never rises, so segments follow the twilight-only
+// sequence in fixed dawn-to-dusk order instead of sorting surviving
+// boundaries. A boundary is used only when it is a valid date inside the day
+// and strictly after the previously kept boundary, so out-of-order or
+// duplicated SunCalc times can never produce mislabelled segments. With no
+// twilight boundaries at all this collapses to a single polar-night segment.
+function buildPolarNightSegments(dayStart: Date, dayEnd: Date, sunTimes: SunCalc.SunTimes): TimelineSegment[] {
+    const candidates: Array<{ id: string; at: Date | null | undefined; label: string; description: string; color: string }> = [
+        { id: 'polar-night', at: dayStart, label: 'Polar night', description: 'The sun stays below the horizon all day. Darkness continues through the night.', color: twilightPalette.night },
+        { id: 'polar-night-astro-dawn', at: sunTimes.nightEnd, label: 'Astronomical twilight', description: 'The faintest dawn glow is visible. The sun is still far below the horizon.', color: twilightPalette.astronomical },
+        { id: 'polar-night-nautical-dawn', at: sunTimes.nauticalDawn, label: 'Nautical twilight', description: 'The horizon becomes visible and brighter stars begin to fade.', color: twilightPalette.nautical },
+        { id: 'polar-night-civil-dawn', at: sunTimes.dawn, label: 'Civil twilight', description: 'The sun is just below the horizon before sunrise.', color: twilightPalette.civil },
+        { id: 'polar-night-civil-dusk', at: sunTimes.dusk, label: 'Civil twilight', description: 'The sun is just below the horizon after sunset.', color: twilightPalette.civil },
+        { id: 'polar-night-nautical-dusk', at: sunTimes.nauticalDusk, label: 'Nautical twilight', description: 'The horizon fades and the first stars become prominent.', color: twilightPalette.nautical },
+        { id: 'polar-night-astro-dusk', at: sunTimes.night, label: 'Astronomical twilight', description: 'The faintest dusk glow is visible. The sun is already far below the horizon.', color: twilightPalette.astronomical }
+    ];
+
+    const boundaries = candidates.filter((candidate): candidate is typeof candidate & { at: Date } => isValidDate(candidate.at) && candidate.at >= dayStart && candidate.at < dayEnd);
+    const ordered: typeof boundaries = [];
+    for (const boundary of boundaries) {
+        if (ordered.length === 0 || boundary.at > ordered[ordered.length - 1].at) {
+            ordered.push(boundary);
+        }
+    }
+    if (ordered.length === 0) {
+        ordered.push({ id: 'polar-night', at: dayStart, label: 'Polar night', description: 'The sun stays below the horizon all day. Darkness continues through the night.', color: twilightPalette.night });
+    }
+
+    return ordered.flatMap((boundary, index) => {
+        const next = index + 1 < ordered.length ? ordered[index + 1] : { at: dayEnd };
+        return next.at > boundary.at
+            ? [createSegment(`${boundary.id}-${index}`, boundary.label, boundary.description, boundary.at, next.at, boundary.color, dayStart)]
+            : [];
     });
 }
 

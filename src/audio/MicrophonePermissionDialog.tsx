@@ -1,5 +1,5 @@
 import { Mic, MicOff } from 'lucide-react';
-import { memo } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import type { PermissionDialog as PermissionDialogState } from './audioTypes';
 import { isAndroidDevice, isStandaloneApp } from './audioUtils';
 import styles from './AudioPage.module.css';
@@ -15,6 +15,66 @@ export const MicrophonePermissionDialog = memo(function MicrophonePermissionDial
     onClose,
     onContinue
 }: Readonly<MicrophonePermissionDialogProps>) {
+    const dialogRef = useRef<HTMLDivElement | null>(null);
+    const returnFocusRef = useRef<HTMLElement | null>(null);
+
+    // Focus management: remember the opener, move focus into the dialog,
+    // trap Tab inside it, handle Escape from any focused element (the
+    // backdrop itself is not focusable), and restore focus on close.
+    useEffect(() => {
+        if (!dialog) {
+            return;
+        }
+
+        returnFocusRef.current = document.activeElement as HTMLElement | null;
+        const container = dialogRef.current;
+        const firstControl = container?.querySelector<HTMLElement>('button:not([disabled])');
+
+        if (firstControl) {
+            firstControl.focus();
+        }
+
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                onClose();
+                return;
+            }
+
+            if (event.key !== 'Tab' || !container) {
+                return;
+            }
+
+            const focusable = Array.from(
+                container.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')
+            ).filter((element) => element.offsetParent !== null || element === document.activeElement);
+
+            if (focusable.length === 0) {
+                event.preventDefault();
+                return;
+            }
+
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+
+            if (event.shiftKey && (document.activeElement === first || !container.contains(document.activeElement))) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && (document.activeElement === last || !container.contains(document.activeElement))) {
+                event.preventDefault();
+                first.focus();
+            }
+        };
+
+        document.addEventListener('keydown', handleKeyDown, true);
+
+        return () => {
+            document.removeEventListener('keydown', handleKeyDown, true);
+            returnFocusRef.current?.focus?.();
+            returnFocusRef.current = null;
+        };
+    }, [dialog, onClose]);
+
     if (!dialog) {
         return null;
     }
@@ -22,16 +82,12 @@ export const MicrophonePermissionDialog = memo(function MicrophonePermissionDial
     if (dialog === 'explanation') {
         return (
             <div
+                ref={dialogRef}
                 className={styles.dialogBackdrop}
                 role='dialog'
                 aria-modal='true'
                 aria-labelledby='audio-permission-title'
                 onClick={onClose}
-                onKeyDown={(event) => {
-                    if (event.key === 'Escape') {
-                        onClose();
-                    }
-                }}
             >
                 <div className={styles.dialog} onClick={(event) => event.stopPropagation()}>
                     <div className={styles.dialogIcon}><Mic /></div>
@@ -49,16 +105,12 @@ export const MicrophonePermissionDialog = memo(function MicrophonePermissionDial
     // Blocked dialog
     return (
         <div
+            ref={dialogRef}
             className={styles.dialogBackdrop}
             role='dialog'
             aria-modal='true'
             aria-labelledby='audio-permission-title'
             onClick={onClose}
-            onKeyDown={(event) => {
-                if (event.key === 'Escape') {
-                    onClose();
-                }
-            }}
         >
             <div className={styles.dialog} onClick={(event) => event.stopPropagation()}>
                 <div className={styles.dialogIcon}><MicOff /></div>

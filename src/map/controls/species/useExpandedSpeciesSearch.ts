@@ -226,6 +226,7 @@ async function searchGlobalINatTaxa(
     const params = new URLSearchParams({
         q: query,
         is_active: 'true',
+        iconic_taxa: 'Aves',
         locale: commonNameLanguage,
         preferred_place_id: '6986',
         per_page: '50'
@@ -520,6 +521,7 @@ async function searchGlobalGbifTaxa(query: string, signal: AbortSignal): Promise
     const params = new URLSearchParams({
         q: query,
         status: 'ACCEPTED',
+        highertaxon_key: '212',
         limit: '50'
     });
     const response = await throttledFetchWithRetry(
@@ -542,6 +544,7 @@ async function searchGlobalGbifTaxa(query: string, signal: AbortSignal): Promise
         if (!Number.isSafeInteger(speciesKey)
             || speciesKey === undefined
             || !scientificName
+            || taxon.classKey !== 212
             || (taxon.taxonomicStatus && taxon.taxonomicStatus.toUpperCase() !== 'ACCEPTED')
             || seen.has(speciesKey)) {
             return [];

@@ -88,6 +88,7 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
     const [clipView, setClipView] = useState<ClipView | null>(null);
     const denoiseInFlightRef = useRef<{ key: string; promise: Promise<DenoiseJobResult> } | null>(null);
     const denoiseGenerationRef = useRef(0);
+    const playbackGenerationRef = useRef(0);
     const previewUrlRef = useRef<string | null>(null);
     const previewAudioRef = useRef<HTMLAudioElement | null>(null);
     // Clip-time position the preview should start (or continue) from when the
@@ -130,6 +131,7 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
     }, [pendingBands, sampleRate, scale]);
 
     const stopPreview = useCallback(() => {
+        playbackGenerationRef.current += 1;
         previewAudioRef.current?.pause();
         previewAudioRef.current = null;
 
@@ -420,6 +422,7 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
     // Stop the preview when the editor or the recording goes away.
     useEffect(() => {
         return () => {
+            playbackGenerationRef.current += 1;
             if (saveStateTimerRef.current !== 0) {
                 window.clearTimeout(saveStateTimerRef.current);
                 saveStateTimerRef.current = 0;
@@ -442,6 +445,7 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
         }
 
         stopPreview();
+        const playbackGeneration = playbackGenerationRef.current;
         // At Off (or with nothing blocked) the job is a passthrough, so
         // playback and the saved file always share one pipeline.
         let clip: { buffer: AudioBuffer };
@@ -461,6 +465,9 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
             }
         }
 
+        if (playbackGeneration !== playbackGenerationRef.current) {
+            return;
+        }
         const blob = encodeWavBuffer(applyOutputGain(clip, gainPercent / 100));
         const url = URL.createObjectURL(blob);
         previewUrlRef.current = url;
@@ -505,12 +512,16 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
 
         try {
             await audio.play();
-            setIsPlaying(true);
+            if (playbackGeneration === playbackGenerationRef.current) {
+                setIsPlaying(true);
+            }
         } catch {
-            previewAudioRef.current = null;
-            URL.revokeObjectURL(url);
-            previewUrlRef.current = null;
-            setIsPlaying(false);
+            if (playbackGeneration === playbackGenerationRef.current) {
+                previewAudioRef.current = null;
+                URL.revokeObjectURL(url);
+                previewUrlRef.current = null;
+                setIsPlaying(false);
+            }
         }
     }, [applyOutputGain, buildDenoiseRequest, gainPercent, isPlaying, recording, sampleRate, startDenoise, stopPreview, trimEnd, trimStart]);
 

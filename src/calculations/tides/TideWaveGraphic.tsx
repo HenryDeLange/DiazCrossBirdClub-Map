@@ -1,9 +1,10 @@
 import { ChevronLeft, ChevronRight, Clock3, WavesHorizontal } from 'lucide-react';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type AnimationEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { getLocalCalendarDateParts, getZonedDayInterval } from '../components/dateLocationUtils';
 import { formatCurrentDate } from '../astra/astraUtils';
 import styles from './TidesPage.module.css';
 import type { WeightedTideExtreme } from './tideData';
-import { createSmoothPath, formatDateInput, formatLevel, formatTideTime, getCurrentTimePoint, getDateAtTimeInTimeZone, getMinutesOfDayInTimeZone, getWaveChartPoints, getWaveChartTicks } from './tidesUtils';
+import { createSmoothPath, formatDateInput, formatLevel, formatTideTime, getCurrentTimePoint, getMinutesOfDayInTimeZone, getWaveChartPoints, getWaveChartTicks, getZonedDateTimeForSelectedDate } from './tidesUtils';
 
 type WaveChartFrame = {
     date: Date;
@@ -103,7 +104,7 @@ export const TideWaveGraphic = memo(function TideWaveGraphic({ extremes, date, n
             return;
         }
 
-        onTimeChange(getDateAtTimeInTimeZone(date, timeZone, Math.floor(boundedMinutes / 60), boundedMinutes % 60));
+        onTimeChange(getZonedDateTimeForSelectedDate(date, timeZone, Math.floor(boundedMinutes / 60), boundedMinutes % 60));
     };
 
     const getMinutesFromClientX = (clientX: number, svg: SVGSVGElement | null) => {
@@ -229,6 +230,14 @@ export const TideWaveGraphic = memo(function TideWaveGraphic({ extremes, date, n
         }
     }
 
+    const summaryExtremes = useMemo(() => {
+        const { start, end } = getZonedDayInterval(getLocalCalendarDateParts(date), timeZone);
+        return extremes
+            .filter((extreme) => extreme.time >= start && extreme.time < end)
+            .slice()
+            .sort((first, second) => first.time.getTime() - second.time.getTime());
+    }, [date, extremes, timeZone]);
+
     const transitionClass = activeTransition?.direction === 1
         ? styles.tidesWaveChartNext
         : styles.tidesWaveChartPrevious;
@@ -262,8 +271,9 @@ export const TideWaveGraphic = memo(function TideWaveGraphic({ extremes, date, n
             <div className={styles.tidesWaveGraphic}>
                 <svg
                     viewBox='0 -26 1000 312'
-                    role='img'
-                    aria-label='Estimated tide heights across 24 hours. Click, tap, or drag the graph to select a time. 12-hour axis markers'
+                    role='group'
+                    aria-label='Estimated tide heights across 24 hours. Click, tap, or drag the graph to select a time, or focus the time marker and use the arrow keys, Home, or End.'
+                    aria-describedby='tides-wave-summary'
                     data-drawer-swipe-ignore
                     onClick={handleChartClick}
                     onPointerDown={handlePointerDown}
@@ -308,6 +318,27 @@ export const TideWaveGraphic = memo(function TideWaveGraphic({ extremes, date, n
                         </g>
                     ))}
                 </svg>
+                <div id='tides-wave-summary' className={styles.tidesWaveSummary}>
+                    {summaryExtremes.length > 0 ? (
+                        <table>
+                            <caption>Tide extremes for {formatCurrentDate(date)}. Times are in the tide station&apos;s local time.</caption>
+                            <thead>
+                                <tr><th scope='col'>Time</th><th scope='col'>Type</th><th scope='col'>Height</th></tr>
+                            </thead>
+                            <tbody>
+                                {summaryExtremes.map((extreme) => (
+                                    <tr key={`${extreme.time.toISOString()}-${extreme.high ? 'high' : 'low'}`}>
+                                        <th scope='row'>{formatTideTime(extreme.time, extreme.timeZone)}</th>
+                                        <td>{extreme.high ? 'High tide' : 'Low tide'}</td>
+                                        <td>{formatLevel(extreme.level)} m</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    ) : (
+                        <p>No tide extremes are available for this day.</p>
+                    )}
+                </div>
             </div>
         </section>
     );

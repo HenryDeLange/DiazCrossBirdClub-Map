@@ -134,6 +134,10 @@ export function PwaCacheDrawer({ isOpen, onClose, height, onHeightChange }: Read
                     {storageInfoStatus === 'error' && <p className={styles.infoMessage} role='alert'>Storage details are unavailable in this browser.</p>}
                     {storageInfo && (
                         <div className={styles.infoSections}>
+                            {storageInfo.estimatedBytes !== null && <div className={styles.infoSection}>
+                                <h3>Estimated browser storage</h3>
+                                <p>{formatBytes(storageInfo.estimatedBytes)}</p>
+                            </div>}
                             <div className={styles.infoSection}>
                                 <h3>Web request caches</h3>
                                 {storageInfo.cacheBuckets.length > 0 ? <ul>{storageInfo.cacheBuckets.map((bucket) => <li key={bucket.name}><code>{bucket.name}</code><span>{bucket.entries} entr{bucket.entries === 1 ? 'y' : 'ies'} · {formatCacheSize(bucket)}</span></li>)}</ul> : <p>None found.</p>}

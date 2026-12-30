@@ -29,6 +29,9 @@ export const AstraDashboard = memo(function AstraDashboard({ astronomy, now, cur
                 <p className={styles.astraMessage} role='alert'>Enter a date, latitude, and longitude to view the sun and moon chart.</p>
             ) : (
                 <>
+                    <p className={styles.astraTimeZoneNote}>
+                        Times are shown in your device time zone: {Intl.DateTimeFormat().resolvedOptions().timeZone}.
+                    </p>
                     <AstraClockPanel
                         astronomy={astronomy}
                         now={now}

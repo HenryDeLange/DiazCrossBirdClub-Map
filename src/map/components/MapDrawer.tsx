@@ -1,5 +1,5 @@
 import { ArrowLeft, LocateFixed, X } from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import styles from './MapDrawer.module.css';
 
 type MapDrawerProps = {
@@ -23,6 +23,8 @@ type MapDrawerProps = {
 }
 
 const drawerTransitionDuration = 380;
+const resizeKeyStep = 24;
+const resizePageStep = 120;
 const swipeStartDistance = 6;
 const swipeFlickWindow = 120;
 const swipeFlickDistance = 40;
@@ -55,6 +57,10 @@ export function MapDrawer({
     const hasBeenOpenedRef = useRef(isOpen);
     const panelRef = useRef<HTMLDivElement>(null);
     const dragRef = useRef<{ pointerId: number; startY: number; startHeight: number } | null>(null);
+    const heightPublishFrameRef = useRef<number | null>(null);
+    const pendingHeightRef = useRef<number | null>(null);
+    const previouslyFocusedRef = useRef<HTMLElement | null>(null);
+    const titleId = useId();
 
     useEffect(() => {
         if (!isOpen && !hasBeenOpenedRef.current) {
@@ -115,6 +121,71 @@ export function MapDrawer({
         const frameId = requestAnimationFrame(() => setPanelHeight(clampHeight(height, minHeight)));
         return () => cancelAnimationFrame(frameId);
     }, [height, isOpen, isRendered, minHeight]);
+
+    useEffect(() => {
+        if (isOpen && isRendered) {
+            if (previouslyFocusedRef.current === null && document.activeElement instanceof HTMLElement) {
+                previouslyFocusedRef.current = document.activeElement;
+            }
+            panelRef.current?.focus({ preventScroll: true });
+            return;
+        }
+
+        if (!isRendered && previouslyFocusedRef.current) {
+            const previous = previouslyFocusedRef.current;
+            previouslyFocusedRef.current = null;
+            const focusIsInAnotherDialog = document.querySelector('[role="dialog"]')?.contains(document.activeElement);
+            if (previous.isConnected && !focusIsInAnotherDialog) {
+                previous.focus({ preventScroll: true });
+            }
+        }
+    }, [isOpen, isRendered]);
+
+    useEffect(() => {
+        if (!isOpen || !isRendered) {
+            return;
+        }
+
+        const panel = panelRef.current;
+        if (!panel) {
+            return;
+        }
+
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== 'Tab') {
+                return;
+            }
+
+            const focusable = getFocusableElements(panel);
+            if (focusable.length === 0) {
+                event.preventDefault();
+                return;
+            }
+
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            const active = document.activeElement;
+            if (event.shiftKey) {
+                if (active === panel || active === first || !panel.contains(active)) {
+                    event.preventDefault();
+                    last.focus();
+                }
+            }
+            else if (active === panel || active === last || !panel.contains(active)) {
+                event.preventDefault();
+                first.focus();
+            }
+        };
+
+        panel.addEventListener('keydown', onKeyDown);
+        return () => panel.removeEventListener('keydown', onKeyDown);
+    }, [isOpen, isRendered]);
+
+    useEffect(() => () => {
+        if (heightPublishFrameRef.current !== null) {
+            cancelAnimationFrame(heightPublishFrameRef.current);
+        }
+    }, []);
 
     useEffect(() => {
         const panel = panelRef.current;
@@ -289,6 +360,35 @@ export function MapDrawer({
         setIsDragging(true);
     };
 
+    const scheduleHeightPublish = (heightValue: number) => {
+        pendingHeightRef.current = heightValue;
+        if (heightPublishFrameRef.current !== null) {
+            return;
+        }
+
+        heightPublishFrameRef.current = requestAnimationFrame(() => {
+            heightPublishFrameRef.current = null;
+            const pending = pendingHeightRef.current;
+            pendingHeightRef.current = null;
+            if (pending !== null) {
+                onHeightChange?.(pending);
+            }
+        });
+    };
+
+    const flushHeightPublish = () => {
+        if (heightPublishFrameRef.current !== null) {
+            cancelAnimationFrame(heightPublishFrameRef.current);
+            heightPublishFrameRef.current = null;
+        }
+
+        const pending = pendingHeightRef.current;
+        pendingHeightRef.current = null;
+        if (pending !== null) {
+            onHeightChange?.(pending);
+        }
+    };
+
     const handlePointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
         const drag = dragRef.current;
         if (!drag || drag.pointerId !== event.pointerId) {
@@ -298,18 +398,53 @@ export function MapDrawer({
         const nextHeight = drag.startHeight + drag.startY - event.clientY;
         const clampedHeight = clampHeight(nextHeight, minHeight);
         setPanelHeight(clampedHeight);
-        onHeightChange?.(clampedHeight);
+        scheduleHeightPublish(clampedHeight);
     };
 
     const stopDragging = (event: ReactPointerEvent<HTMLButtonElement>) => {
         if (dragRef.current?.pointerId === event.pointerId) {
             dragRef.current = null;
             setIsDragging(false);
+            flushHeightPublish();
         }
 
         if (event.currentTarget.hasPointerCapture(event.pointerId)) {
             event.currentTarget.releasePointerCapture(event.pointerId);
         }
+    };
+
+    const handleResizeKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+        const maxHeightValue = Math.max(minHeight, getViewportHeight() - 8);
+        let nextHeight: number;
+        switch (event.key) {
+            case 'ArrowUp':
+            case 'ArrowRight':
+                nextHeight = panelHeight + resizeKeyStep;
+                break;
+            case 'ArrowDown':
+            case 'ArrowLeft':
+                nextHeight = panelHeight - resizeKeyStep;
+                break;
+            case 'PageUp':
+                nextHeight = panelHeight + resizePageStep;
+                break;
+            case 'PageDown':
+                nextHeight = panelHeight - resizePageStep;
+                break;
+            case 'Home':
+                nextHeight = maxHeightValue;
+                break;
+            case 'End':
+                nextHeight = minHeight;
+                break;
+            default:
+                return;
+        }
+
+        event.preventDefault();
+        const clampedHeight = clampHeight(nextHeight, minHeight);
+        setPanelHeight(clampedHeight);
+        onHeightChange?.(clampedHeight);
     };
 
     const handlePanelTransitionEnd = (event: React.TransitionEvent<HTMLDivElement>) => {
@@ -323,6 +458,7 @@ export function MapDrawer({
     }
 
     const isBackdropVisible = isOpen || isVisible;
+    const maxHeightValue = typeof window === 'undefined' ? panelHeight : Math.max(minHeight, getViewportHeight() - 8);
     const panelStyle: CSSProperties & { '--drawer-open-duration': string } = {
         height: panelHeight,
         maxHeight,
@@ -343,6 +479,10 @@ export function MapDrawer({
             )}
             <div
                 ref={panelRef}
+                role='dialog'
+                aria-modal='true'
+                aria-labelledby={titleId}
+                tabIndex={-1}
                 className={`${styles.panel} ${showMapBoundsCue ? styles.boundsCuePanel : ''} ${isVisible ? styles.open : styles.closing} ${isSettled ? styles.settled : ''}`}
                 onTransitionEnd={handlePanelTransitionEnd}
                 onClick={(event) => event.stopPropagation()}
@@ -375,13 +515,20 @@ export function MapDrawer({
                     <button
                         type='button'
                         className={`${styles.dragHandle} ${isDragging ? styles.dragHandleActive : ''}`}
-                        aria-label='Resize drawer'
+                        role='slider'
+                        aria-label='Drawer height'
+                        aria-orientation='vertical'
+                        aria-valuemin={minHeight}
+                        aria-valuemax={maxHeightValue}
+                        aria-valuenow={Math.round(panelHeight)}
+                        aria-valuetext={`${Math.round(panelHeight)} pixels`}
                         title='Resize drawer'
                         onPointerDown={handlePointerDown}
                         onPointerMove={handlePointerMove}
                         onPointerUp={stopDragging}
                         onPointerCancel={stopDragging}
                         onLostPointerCapture={stopDragging}
+                        onKeyDown={handleResizeKeyDown}
                     >
                         <span className={styles.dragBar} aria-hidden='true' />
                     </button>
@@ -394,7 +541,7 @@ export function MapDrawer({
                         <>
                             <div className={styles.headerTitle}>
                                 {label && <div className={styles.label}>{label}</div>}
-                                <div className={styles.title}>{title}</div>
+                                <div id={titleId} className={styles.title}>{title}</div>
                             </div>
                             <div className={styles.headerCenter}>{headerCenter}</div>
                             <div className={styles.headerRight}>{headerAction}</div>
@@ -403,7 +550,7 @@ export function MapDrawer({
                         <>
                             <div>
                                 {label && <div className={styles.label}>{label}</div>}
-                                <div className={styles.title}>{title}</div>
+                                <div id={titleId} className={styles.title}>{title}</div>
                             </div>
                             {headerAction}
                         </>
@@ -415,6 +562,12 @@ export function MapDrawer({
             </div>
         </div>
     );
+}
+
+function getFocusableElements(root: HTMLElement): HTMLElement[] {
+    return Array.from(root.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )).filter((element) => !element.closest('[inert]') && !element.closest('[aria-hidden="true"]') && element.getClientRects().length > 0);
 }
 
 function hasScrollableContentAbove(target: Element, panel: HTMLElement): boolean {

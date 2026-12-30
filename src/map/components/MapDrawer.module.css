@@ -85,7 +85,17 @@
 @media (hover: hover) { .tab:hover { background: var(--button-hover); } .tabActive:hover { background: color-mix(in srgb, var(--drawer-text) 38%, var(--drawer-card)); } }
 .panelSubtitle { color: var(--drawer-muted); margin-bottom: 0.25rem; font-size: 0.95rem; }
 .empty { min-height: 12rem; display: grid; place-items: center; color: var(--drawer-muted); font-size: 0.95rem; }
-@media (prefers-reduced-motion: reduce) { .mapCenterMarker { animation: none; } .mapBoundsCue { transition: none; } .mapBoundsCueVisible { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+    .panel,
+    .panel.open,
+    .panel.open.boundsCuePanel,
+    .panel.open.settled,
+    .backdropOpen,
+    .backdropClosing,
+    .mapBoundsCue { transition: none; }
+    .mapCenterMarker,
+    .mapBoundsCueVisible { animation: none; }
+}
 @media (min-width: 821px) and (max-width: 960px) {
     .tab { gap: 0; padding-inline: 0.35rem; font-size: 0.85rem; }
     .tabIcon { display: none; }

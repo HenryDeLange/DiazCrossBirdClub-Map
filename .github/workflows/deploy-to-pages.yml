@@ -30,8 +30,20 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
       - name: Build Project
         run: npm run build
+
+      - name: Verify GitHub Pages SPA Fallback
+        run: |
+          test -f dist/404.html
+          cmp dist/404.html dist/index.html
+          echo "dist/404.html is byte-identical to dist/index.html"
 
       - name: Setup Pages
         uses: actions/configure-pages@v6

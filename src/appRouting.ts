@@ -27,6 +27,10 @@ function getAppPathSlug(pathname: string): string {
         return normalizedPath.slice(basePath.length).split('/').filter(Boolean)[0] ?? '';
     }
 
+    if (basePath !== '/') {
+        return '';
+    }
+
     return normalizedPath.split('/').filter(Boolean)[0] ?? '';
 }
 

@@ -1,5 +1,6 @@
 import type { Feature, Geometry } from 'geojson';
 import type { FeatureProps } from '../../geojson/types';
+import { getSafeExternalUrl } from '../../geojson/linkSafety.ts';
 import type { FeatureGroup } from './types';
 
 export function buildFeatureGroups(features: Feature<Geometry, FeatureProps>[]): FeatureGroup[] {
@@ -67,12 +68,12 @@ export function matchesLocationFeatureQuery(feature: Feature<Geometry, FeaturePr
 
 export function getFeatureLink(feature: Feature<Geometry, FeatureProps>, kind: 'map' | 'document' | 'web') {
     if (kind === 'map') {
-        return feature.properties.linkMap;
+        return getSafeExternalUrl(feature.properties.linkMap) ?? undefined;
     }
 
     if (kind === 'document') {
-        return feature.properties.linkDocument;
+        return getSafeExternalUrl(feature.properties.linkDocument) ?? undefined;
     }
 
-    return feature.properties.linkWeb;
+    return getSafeExternalUrl(feature.properties.linkWeb) ?? undefined;
 }

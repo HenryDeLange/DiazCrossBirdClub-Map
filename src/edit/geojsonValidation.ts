@@ -1,4 +1,5 @@
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
+import { getSafeExternalUrl } from '../map/geojson/linkSafety.ts';
 import type { FeatureProps } from '../map/geojson/types';
 
 export type EditorFeature = Feature<Geometry, FeatureProps>;
@@ -80,9 +81,16 @@ export function validateFeatureCollection(value: unknown): ValidationResult {
             }
         }
 
+        for (const key of ['description', 'stroke', 'fill', 'linkDocument', 'linkMap', 'linkWeb']) {
+            const value = featureProperties[key];
+            if (value !== undefined && (typeof value !== 'string' || value.trim() === '')) {
+                errors.push(`${label}: ${key} must be non-empty text when present.`);
+            }
+        }
+
         for (const key of ['linkDocument', 'linkMap', 'linkWeb']) {
-            if (featureProperties[key] !== undefined && typeof featureProperties[key] !== 'string') {
-                errors.push(`${label}: ${key} must be text.`);
+            if (featureProperties[key] !== undefined && getSafeExternalUrl(featureProperties[key]) === null) {
+                errors.push(`${label}: ${key} must use an http or https URL.`);
             }
         }
 

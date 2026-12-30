@@ -1,5 +1,5 @@
 import { Locate, LocateFixed, MapPin } from 'lucide-react';
-import { memo, type KeyboardEvent } from 'react';
+import { memo, useId, type KeyboardEvent } from 'react';
 import styles from './DateLocationInputs.module.css';
 import type { DateLocationInputsProps } from './dateLocationInputTypes';
 import type { Coordinates } from './dateLocationUtils';
@@ -10,7 +10,7 @@ type CoordinateInputsProps = Pick<DateLocationInputsProps, 'dateValue' | 'coordi
 }
 
 export const CoordinateInputs = memo(function CoordinateInputs({ dateValue, coordinates, onCoordinatesChange, coordinatePrecision, locationView = false, requestLocationOnMount = false, onInputValidityChange }: Readonly<CoordinateInputsProps>) {
-    const { latitudeInput, longitudeInput, locationStatus, handleCoordinateInput, normalizeCoordinateInput, requestCurrentLocation } = useCoordinateInputs({
+    const { latitudeInput, longitudeInput, latitudeError, longitudeError, locationStatus, handleCoordinateInput, normalizeCoordinateInput, handleCoordinateFocus, handleCoordinateBlur, requestCurrentLocation } = useCoordinateInputs({
         dateValue,
         coordinates,
         onCoordinatesChange,
@@ -18,6 +18,9 @@ export const CoordinateInputs = memo(function CoordinateInputs({ dateValue, coor
         requestLocationOnMount,
         onInputValidityChange
     });
+    const instanceId = useId();
+    const latitudeErrorId = `${instanceId}-latitude-error`;
+    const longitudeErrorId = `${instanceId}-longitude-error`;
 
     return (
         <div className={`${styles.fieldSection} ${styles.locationBlock}`}>
@@ -29,17 +32,19 @@ export const CoordinateInputs = memo(function CoordinateInputs({ dateValue, coor
                 <label>
                     <span className={styles.coordinateInputWrap}>
                         <span className={styles.hemisphereIndicator} aria-hidden='true'>{getHemisphere(latitudeInput, 'latitude')}</span>
-                        <input className={styles.coordinateInput} aria-label='Latitude' inputMode='decimal' pattern='-?[0-9]*[.]?[0-9]*' value={latitudeInput} readOnly={locationView} onChange={(event) => handleCoordinateInput('latitude', event.target.value)} onBlur={() => normalizeCoordinateInput('latitude')} onKeyDown={handleDecimalKeyDown} />
+                        <input className={styles.coordinateInput} aria-label='Latitude' aria-invalid={latitudeError !== null} aria-describedby={latitudeError ? latitudeErrorId : undefined} inputMode='decimal' min='-90' max='90' pattern='-?[0-9]*[.]?[0-9]*' value={latitudeInput} readOnly={locationView} onChange={(event) => handleCoordinateInput('latitude', event.target.value)} onFocus={() => handleCoordinateFocus('latitude')} onBlur={() => { handleCoordinateBlur('latitude'); normalizeCoordinateInput('latitude'); }} onKeyDown={handleDecimalKeyDown} />
                     </span>
                 </label>
                 <label>
                     <span className={styles.coordinateInputWrap}>
                         <span className={styles.hemisphereIndicator} aria-hidden='true'>{getHemisphere(longitudeInput, 'longitude')}</span>
-                        <input className={styles.coordinateInput} aria-label='Longitude' inputMode='decimal' pattern='-?[0-9]*[.]?[0-9]*' value={longitudeInput} readOnly={locationView} onChange={(event) => handleCoordinateInput('longitude', event.target.value)} onBlur={() => normalizeCoordinateInput('longitude')} onKeyDown={handleDecimalKeyDown} />
+                        <input className={styles.coordinateInput} aria-label='Longitude' aria-invalid={longitudeError !== null} aria-describedby={longitudeError ? longitudeErrorId : undefined} inputMode='decimal' min='-180' max='180' pattern='-?[0-9]*[.]?[0-9]*' value={longitudeInput} readOnly={locationView} onChange={(event) => handleCoordinateInput('longitude', event.target.value)} onFocus={() => handleCoordinateFocus('longitude')} onBlur={() => { handleCoordinateBlur('longitude'); normalizeCoordinateInput('longitude'); }} onKeyDown={handleDecimalKeyDown} />
                     </span>
                 </label>
                 {!locationView && <button type='button' className={`${styles.ghostButton} ${locationStatus === 'loading' ? styles.loading : ''} ${locationStatus === 'success' ? styles.success : ''} ${locationStatus === 'error' ? styles.error : ''}`} onClick={requestCurrentLocation} title='Use current location' aria-label='Use current location' aria-busy={locationStatus === 'loading'}>{locationStatus === 'success' ? <LocateFixed size={18} /> : <Locate size={18} />}</button>}
             </div>
+            {latitudeError && <p id={latitudeErrorId} className={styles.coordinateError} role='alert'>{latitudeError}</p>}
+            {longitudeError && <p id={longitudeErrorId} className={styles.coordinateError} role='alert'>{longitudeError}</p>}
         </div>
     );
 });

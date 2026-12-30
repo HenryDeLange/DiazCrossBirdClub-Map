@@ -154,6 +154,13 @@ const denoiseHann = (() => {
 
 export type DenoiseProgress = (progress: number) => void;
 
+// Lets the event loop run between chunks of main-thread fallback work so a
+// long FFT cannot freeze the UI. Workers never need it (they are already
+// off-thread) but it is harmless there.
+export function yieldToEventLoop(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 // Raised-cosine membership of each bin in the blocked ranges, composed by
 // multiplication so neighbouring ranges merge into one smooth block. The
 // transition width keeps the stop-band edges from ringing.
@@ -211,6 +218,101 @@ function buildBandRejectGain(sampleRate: number, size: number, blocked: Frequenc
 // of zero padding on each side keeps the clip edges from fading. `mix`
 // crossfades the result with the raw input so the mute strengths (half or
 // full) carry meaning.
+type BandRejectState = {
+    amount: number;
+    size: number;
+    hop: number;
+    gain: Float32Array;
+    analysisWindow: Float32Array;
+    synthesisScale: number;
+    sampleLength: number;
+    pad: number;
+    paddedLength: number;
+    frameCount: number;
+    real: Float32Array;
+    imag: Float32Array;
+    halfSize: number;
+};
+
+function buildBandRejectState(channels: Float32Array[], sampleRate: number, blocked: FrequencyRange[], mix: number): BandRejectState | null {
+    const amount = Math.max(0, Math.min(1, mix));
+
+    if (amount <= 0 || blocked.length === 0 || channels.length === 0) {
+        return null;
+    }
+
+    const size = DENOISE_FFT_SIZE;
+    const analysisWindow = new Float32Array(size);
+
+    for (let index = 0; index < size; index += 1) {
+        analysisWindow[index] = Math.sqrt(denoiseHann[index]);
+    }
+
+    const sampleLength = channels[0].length;
+    const pad = size;
+
+    return {
+        amount,
+        size,
+        hop: size / 4,
+        gain: buildBandRejectGain(sampleRate, size, blocked),
+        analysisWindow,
+        synthesisScale: 1 / (size * 2),
+        sampleLength,
+        pad,
+        paddedLength: sampleLength + 2 * pad,
+        frameCount: Math.floor((sampleLength + 2 * pad - size) / (size / 4)) + 1,
+        real: new Float32Array(size),
+        imag: new Float32Array(size),
+        halfSize: size / 2
+    };
+}
+
+function processBandRejectFrame(state: BandRejectState, padded: Float32Array, filtered: Float32Array, frame: number): void {
+    const { size, hop, gain, analysisWindow, synthesisScale, real, imag, halfSize } = state;
+    const start = frame * hop;
+
+    real.fill(0);
+    imag.fill(0);
+
+    for (let index = 0; index < size; index += 1) {
+        real[index] = padded[start + index] * analysisWindow[index];
+    }
+
+    fftInPlace(real, imag);
+
+    for (let bin = 0; bin < size; bin += 1) {
+        const magnitudeBin = bin <= halfSize ? bin : size - bin;
+        const binGain = gain[magnitudeBin];
+        real[bin] *= binGain;
+        imag[bin] *= binGain;
+    }
+
+    // Inverse transform: conjugate, run the forward FFT, conjugate
+    // back, and divide by size. A second forward FFT on its own
+    // time-reverses the frame instead of inverting it.
+    for (let index = 0; index < size; index += 1) {
+        imag[index] = -imag[index];
+    }
+
+    fftInPlace(real, imag);
+
+    for (let index = 0; index < size; index += 1) {
+        imag[index] = -imag[index];
+        filtered[start + index] += real[index] * analysisWindow[index] * synthesisScale;
+    }
+}
+
+function mixBandRejectChannel(state: BandRejectState, input: Float32Array, filtered: Float32Array): Float32Array {
+    const output = new Float32Array(state.sampleLength);
+
+    for (let index = 0; index < state.sampleLength; index += 1) {
+        output[index] = (1 - state.amount) * input[index] + state.amount * filtered[state.pad + index];
+    }
+
+    return output;
+}
+
 export function bandRejectFilterChannels(
     channels: Float32Array[],
     sampleRate: number,
@@ -218,81 +320,70 @@ export function bandRejectFilterChannels(
     mix: number,
     onProgress?: DenoiseProgress
 ): Float32Array<ArrayBufferLike>[] {
-    const amount = Math.max(0, Math.min(1, mix));
+    const state = buildBandRejectState(channels, sampleRate, blocked, mix);
 
-    if (amount <= 0 || blocked.length === 0 || channels.length === 0) {
+    if (!state) {
         return channels;
     }
 
-    const size = DENOISE_FFT_SIZE;
-    const hop = size / 4;
-    const gain = buildBandRejectGain(sampleRate, size, blocked);
-    const analysisWindow = new Float32Array(size);
-
-    for (let index = 0; index < size; index += 1) {
-        analysisWindow[index] = Math.sqrt(denoiseHann[index]);
-    }
-
-    const synthesisScale = 1 / (size * 2);
-    const sampleLength = channels[0].length;
-    const pad = size;
-    const paddedLength = sampleLength + 2 * pad;
-    const frameCount = Math.floor((paddedLength - size) / hop) + 1;
-    const real = new Float32Array(size);
-    const imag = new Float32Array(size);
-    const halfSize = size / 2;
     const results: Float32Array[] = [];
 
     for (const input of channels) {
-        const padded = new Float32Array(paddedLength);
-        padded.set(input, pad);
-        const filtered = new Float32Array(paddedLength);
+        const padded = new Float32Array(state.paddedLength);
+        padded.set(input, state.pad);
+        const filtered = new Float32Array(state.paddedLength);
 
-        for (let frame = 0; frame < frameCount; frame += 1) {
-            const start = frame * hop;
-
-            real.fill(0);
-            imag.fill(0);
-
-            for (let index = 0; index < size; index += 1) {
-                real[index] = padded[start + index] * analysisWindow[index];
-            }
-
-            fftInPlace(real, imag);
-
-            for (let bin = 0; bin < size; bin += 1) {
-                const magnitudeBin = bin <= halfSize ? bin : size - bin;
-                const binGain = gain[magnitudeBin];
-                real[bin] *= binGain;
-                imag[bin] *= binGain;
-            }
-
-            // Inverse transform: conjugate, run the forward FFT, conjugate
-            // back, and divide by size. A second forward FFT on its own
-            // time-reverses the frame instead of inverting it.
-            for (let index = 0; index < size; index += 1) {
-                imag[index] = -imag[index];
-            }
-
-            fftInPlace(real, imag);
-
-            for (let index = 0; index < size; index += 1) {
-                imag[index] = -imag[index];
-                filtered[start + index] += real[index] * analysisWindow[index] * synthesisScale;
-            }
+        for (let frame = 0; frame < state.frameCount; frame += 1) {
+            processBandRejectFrame(state, padded, filtered, frame);
         }
 
-        const output = new Float32Array(sampleLength);
-
-        for (let index = 0; index < sampleLength; index += 1) {
-            output[index] = (1 - amount) * input[index] + amount * filtered[pad + index];
-        }
-
-        results.push(output);
+        results.push(mixBandRejectChannel(state, input, filtered));
 
         if (onProgress) {
             onProgress(results.length / channels.length);
         }
+    }
+
+    return results;
+}
+
+// Chunked variant for the main-thread fallback: yields to the event loop
+// every 16 frames per channel so the UI stays responsive.
+export async function bandRejectFilterChannelsAsync(
+    channels: Float32Array[],
+    sampleRate: number,
+    blocked: FrequencyRange[],
+    mix: number,
+    onProgress?: DenoiseProgress
+): Promise<Float32Array[]> {
+    const state = buildBandRejectState(channels, sampleRate, blocked, mix);
+
+    if (!state) {
+        return channels;
+    }
+
+    const results: Float32Array[] = [];
+
+    for (const input of channels) {
+        const padded = new Float32Array(state.paddedLength);
+        padded.set(input, state.pad);
+        const filtered = new Float32Array(state.paddedLength);
+
+        for (let frame = 0; frame < state.frameCount; frame += 1) {
+            if (frame > 0 && frame % 16 === 0) {
+                await yieldToEventLoop();
+            }
+
+            processBandRejectFrame(state, padded, filtered, frame);
+        }
+
+        results.push(mixBandRejectChannel(state, input, filtered));
+
+        if (onProgress) {
+            onProgress(results.length / channels.length);
+        }
+
+        await yieldToEventLoop();
     }
 
     return results;
@@ -422,7 +513,17 @@ function fftInPlace(real: Float32Array, imag: Float32Array): void {
     }
 }
 
-export function computeSpectrogramChannels(channel: Float32Array, sampleRate: number, columnCount: number): Spectrogram {
+type SpectrogramState = {
+    columns: number;
+    rows: number;
+    rowBins: Int32Array;
+    data: Float32Array;
+    real: Float32Array;
+    imag: Float32Array;
+    max: number;
+};
+
+function buildSpectrogramState(columnCount: number, sampleRate: number): SpectrogramState {
     const columns = Math.max(1, Math.floor(columnCount));
     const rows = SPECTROGRAM_ROWS;
     const maxBin = FFT_SIZE / 2 - 1;
@@ -438,35 +539,60 @@ export function computeSpectrogramChannels(channel: Float32Array, sampleRate: nu
         rowBins[row] = Math.max(0, Math.min(maxBin, Math.round(minBin * Math.pow(binRatio, (rows - 1 - row) / (rows - 1)))));
     }
 
-    const data = new Float32Array(columns * rows);
-    const real = new Float32Array(FFT_SIZE);
-    const imag = new Float32Array(FFT_SIZE);
-    let max = 0;
+    return {
+        columns,
+        rows,
+        rowBins,
+        data: new Float32Array(columns * rows),
+        real: new Float32Array(FFT_SIZE),
+        imag: new Float32Array(FFT_SIZE),
+        max: 0
+    };
+}
 
-    for (let column = 0; column < columns; column += 1) {
-        const center = Math.floor(((column + 0.5) / columns) * channel.length);
+function processSpectrogramColumns(state: SpectrogramState, channel: Float32Array, startColumn: number, endColumn: number): void {
+    for (let column = startColumn; column < endColumn; column += 1) {
+        const center = Math.floor(((column + 0.5) / state.columns) * channel.length);
         const windowStart = center - Math.floor(FFT_SIZE / 2);
 
         for (let index = 0; index < FFT_SIZE; index += 1) {
             const sampleIndex = windowStart + index;
             const sample = sampleIndex >= 0 && sampleIndex < channel.length ? channel[sampleIndex] : 0;
-            real[index] = sample * hannWindow[index];
-            imag[index] = 0;
+            state.real[index] = sample * hannWindow[index];
+            state.imag[index] = 0;
         }
 
-        fftInPlace(real, imag);
+        fftInPlace(state.real, state.imag);
 
-        for (let row = 0; row < rows; row += 1) {
-            const bin = rowBins[row];
-            const magnitude = Math.hypot(real[bin], imag[bin]);
+        for (let row = 0; row < state.rows; row += 1) {
+            const bin = state.rowBins[row];
+            const magnitude = Math.hypot(state.real[bin], state.imag[bin]);
 
-            if (magnitude > max) {
-                max = magnitude;
+            if (magnitude > state.max) {
+                state.max = magnitude;
             }
 
-            data[row * columns + column] = magnitude;
+            state.data[row * state.columns + column] = magnitude;
         }
     }
+}
 
-    return { columns, rows, max, data };
+export function computeSpectrogramChannels(channel: Float32Array, sampleRate: number, columnCount: number): Spectrogram {
+    const state = buildSpectrogramState(columnCount, sampleRate);
+    processSpectrogramColumns(state, channel, 0, state.columns);
+
+    return { columns: state.columns, rows: state.rows, max: state.max, data: state.data };
+}
+
+// Chunked variant for the main-thread fallback: yields to the event loop
+// every 32 columns so the UI stays responsive.
+export async function computeSpectrogramChannelsAsync(channel: Float32Array, sampleRate: number, columnCount: number): Promise<Spectrogram> {
+    const state = buildSpectrogramState(columnCount, sampleRate);
+
+    for (let start = 0; start < state.columns; start += 32) {
+        processSpectrogramColumns(state, channel, start, Math.min(state.columns, start + 32));
+        await yieldToEventLoop();
+    }
+
+    return { columns: state.columns, rows: state.rows, max: state.max, data: state.data };
 }

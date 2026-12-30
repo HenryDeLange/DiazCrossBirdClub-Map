@@ -47,6 +47,12 @@ export function useAudioRecorder(): AudioRecorderState {
     const recordStartRef = useRef(0);
     const recordingIdRef = useRef(0);
     const wakeLockRef = useRef<WakeLockSentinel | null>(null);
+    const pendingWakeLockRef = useRef<Promise<WakeLockSentinel | void> | null>(null);
+    const isMountedRef = useRef(true);
+    const startupGenerationRef = useRef(0);
+    const startupInFlightRef = useRef(false);
+    const permissionInFlightRef = useRef(false);
+    const captureFailedRef = useRef(false);
 
     // Holds a screen Wake Lock for the whole capture so Android (and other
     // mobile) screens stay on instead of locking and interrupting the
@@ -54,20 +60,38 @@ export function useAudioRecorder(): AudioRecorderState {
     // arrive in 250 ms slices, so anything already captured survives a
     // background/lock suspension and is processed when the recorder stops.
     const acquireWakeLock = useCallback(async () => {
-        if (!('wakeLock' in navigator) || wakeLockRef.current) {
+        if (!('wakeLock' in navigator) || wakeLockRef.current || pendingWakeLockRef.current) {
             return;
         }
 
+        let request: Promise<WakeLockSentinel>;
         try {
-            const lock = await navigator.wakeLock.request('screen');
+            request = navigator.wakeLock.request('screen');
+        }
+        catch {
+            return;
+        }
+        pendingWakeLockRef.current = request;
+        try {
+            const lock = await request;
+            if (!isMountedRef.current || recorderRef.current?.state !== 'recording') {
+                await lock.release().catch(() => undefined);
+                return;
+            }
             wakeLockRef.current = lock;
             lock.addEventListener('release', () => {
                 if (wakeLockRef.current === lock) {
                     wakeLockRef.current = null;
                 }
             });
-        } catch {
+        }
+        catch {
             // Unsupported or unavailable: recording continues without it.
+        }
+        finally {
+            if (pendingWakeLockRef.current === request) {
+                pendingWakeLockRef.current = null;
+            }
         }
     }, []);
 
@@ -91,7 +115,11 @@ export function useAudioRecorder(): AudioRecorderState {
     }, [acquireWakeLock]);
 
     useEffect(() => {
+        isMountedRef.current = true;
         return () => {
+            isMountedRef.current = false;
+            startupGenerationRef.current += 1;
+            startupInFlightRef.current = false;
             releaseWakeLock();
             streamRef.current?.getTracks().forEach((track) => track.stop());
 
@@ -116,31 +144,51 @@ export function useAudioRecorder(): AudioRecorderState {
     }, [status]);
 
     const startRecording = useCallback(async () => {
+        if (startupInFlightRef.current || recorderRef.current?.state === 'recording') {
+            return;
+        }
+        startupInFlightRef.current = true;
+        const startupGeneration = ++startupGenerationRef.current;
         setError('');
 
         if (!window.isSecureContext) {
             setStatus('idle');
             setError(secureContextError);
+            startupInFlightRef.current = false;
             return;
         }
 
         if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
             setStatus('idle');
             setError(unsupportedBrowserError);
+            startupInFlightRef.current = false;
             return;
         }
 
         setStatus('requesting');
 
+        let acquiredStream: MediaStream | null = null;
         try {
             const stream = await navigator.mediaDevices.getUserMedia({ audio: recorderAudioConstraints });
+            acquiredStream = stream;
+            if (!isMountedRef.current || startupGeneration !== startupGenerationRef.current) {
+                stream.getTracks().forEach((track) => track.stop());
+                return;
+            }
             streamRef.current = stream;
             chunksRef.current = [];
+            captureFailedRef.current = false;
             const mimeType = pickRecorderMimeType();
             const recorder = new MediaRecorder(stream, mimeType ? { mimeType, audioBitsPerSecond: recorderBitRate } : undefined);
             recorderRef.current = recorder;
 
             recorder.onstart = () => {
+                if (!isMountedRef.current || startupGeneration !== startupGenerationRef.current) {
+                    if (recorder.state !== 'inactive') {
+                        recorder.stop();
+                    }
+                    return;
+                }
                 recordStartRef.current = Date.now();
                 setElapsedSeconds(0);
                 setStatus('recording');
@@ -148,15 +196,23 @@ export function useAudioRecorder(): AudioRecorderState {
             };
 
             recorder.onerror = () => {
+                captureFailedRef.current = true;
                 releaseWakeLock();
                 stream.getTracks().forEach((track) => track.stop());
                 streamRef.current = null;
-                setStatus('idle');
-                setError(recorderFailureError);
+                if (recorder.state !== 'inactive') {
+                    recorder.stop();
+                }
+                if (isMountedRef.current) {
+                    setStatus('idle');
+                    setError(recorderFailureError);
+                }
             };
 
             recorder.onstop = async () => {
                 releaseWakeLock();
+                const captureFailed = captureFailedRef.current;
+                captureFailedRef.current = false;
                 // The capture ends here, even though decoding takes a moment:
                 // this is the timestamp saved clips are named after.
                 const finishedAt = new Date();
@@ -164,6 +220,12 @@ export function useAudioRecorder(): AudioRecorderState {
                 streamRef.current = null;
                 const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
                 chunksRef.current = [];
+                if (captureFailed || !isMountedRef.current || startupGeneration !== startupGenerationRef.current) {
+                    if (isMountedRef.current) {
+                        setStatus('idle');
+                    }
+                    return;
+                }
                 setStatus('processing');
 
                 try {
@@ -191,8 +253,16 @@ export function useAudioRecorder(): AudioRecorderState {
             };
 
             recorder.start(recorderTimeSliceMs);
-        } catch (recordingError) {
-            streamRef.current = null;
+        }
+        catch (recordingError) {
+            acquiredStream?.getTracks().forEach((track) => track.stop());
+            if (streamRef.current === acquiredStream) {
+                streamRef.current = null;
+            }
+            recorderRef.current = null;
+            if (!isMountedRef.current || startupGeneration !== startupGenerationRef.current) {
+                return;
+            }
             setStatus('idle');
             const message = describeMicError(recordingError);
 
@@ -202,31 +272,49 @@ export function useAudioRecorder(): AudioRecorderState {
                 setPermissionDialog('blocked');
             }
         }
+        finally {
+            if (startupGeneration === startupGenerationRef.current) {
+                startupInFlightRef.current = false;
+            }
+        }
     }, [acquireWakeLock, releaseWakeLock]);
 
     const requestRecording = useCallback(async () => {
+        if (permissionInFlightRef.current || startupInFlightRef.current || recorderRef.current?.state === 'recording') {
+            return;
+        }
+        permissionInFlightRef.current = true;
         setError('');
 
         if (!window.isSecureContext) {
             setStatus('idle');
             setError(secureContextError);
+            permissionInFlightRef.current = false;
             return;
         }
 
         if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
             setStatus('idle');
             setError(unsupportedBrowserError);
+            permissionInFlightRef.current = false;
             return;
         }
 
-        const permission = await queryMicrophonePermission();
+        try {
+            const permission = await queryMicrophonePermission();
 
-        if (permission === 'granted') {
-            await startRecording();
-        } else if (permission === 'denied') {
-            setPermissionDialog('blocked');
-        } else {
-            setPermissionDialog('explanation');
+            if (permission === 'granted') {
+                await startRecording();
+            }
+            else if (permission === 'denied') {
+                setPermissionDialog('blocked');
+            }
+            else {
+                setPermissionDialog('explanation');
+            }
+        }
+        finally {
+            permissionInFlightRef.current = false;
         }
     }, [startRecording]);
 
@@ -239,6 +327,7 @@ export function useAudioRecorder(): AudioRecorderState {
     // The editor is mounted with the recording as its key, so clearing the
     // recording here also unmounts (and resets) every clip setting.
     const discardRecording = useCallback(() => {
+        startupGenerationRef.current += 1;
         releaseWakeLock();
         recorderRef.current = null;
         setStatus('idle');

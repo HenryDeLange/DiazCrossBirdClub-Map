@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { LoadingOrError } from './LoadingOrError';
+import { RouteErrorBoundary } from './RouteErrorBoundary';
 import { isAstraPath, isAudioPath, isEditPath, isTidesPath } from './appRouting';
 import { ThemeProvider } from './theme/ThemeProvider';
 
@@ -12,13 +13,15 @@ const AudioPage = lazy(() => import('./audio/AudioPage'));
 export default function App() {
     return (
         <ThemeProvider>
-            <Suspense fallback={<LoadingOrError />}>
-                {isAstraPath(window.location.pathname) ? <AstraPage />
-                    : isTidesPath(window.location.pathname) ? <TidesPage />
-                        : isEditPath(window.location.pathname) ? <EditPage />
-                            : isAudioPath(window.location.pathname) ? <AudioPage />
-                                : <BirdingMap />}
-            </Suspense>
+            <RouteErrorBoundary>
+                <Suspense fallback={<LoadingOrError />}>
+                    {isAstraPath(window.location.pathname) ? <AstraPage />
+                        : isTidesPath(window.location.pathname) ? <TidesPage />
+                            : isEditPath(window.location.pathname) ? <EditPage />
+                                : isAudioPath(window.location.pathname) ? <AudioPage />
+                                    : <BirdingMap />}
+                </Suspense>
+            </RouteErrorBoundary>
         </ThemeProvider>
     );
 }

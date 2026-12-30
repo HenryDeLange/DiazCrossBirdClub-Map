@@ -82,7 +82,7 @@ const TimelineClock = memo(function TimelineClock({ astronomy, currentMinutes, o
     };
 
     return (
-        <svg className={styles.astraClock} viewBox='0 0 320 320' role='img' aria-label='Clickable circular timeline of solar light, moonlight and birding periods'>
+        <svg className={styles.astraClock} viewBox='0 0 320 320' role='group' aria-label='Circular timeline of solar light, moonlight and birding periods. Tab through the rings, markers and time controls to select a period or change the time.'>
             <circle className={styles.astraClockFace} cx='160' cy='160' r='148' />
             {astronomy.twilightSegments.map((segment) => <RingSegment key={segment.id} segment={segment} segments={astronomy.twilightSegments} innerRadius={103} outerRadius={143} selected={segment.id === selectedSegmentId} onSelect={onSelectSegment} />)}
             {astronomy.birdingSegments.map((segment) => <BirdingSegment key={segment.id} segment={segment} segments={astronomy.birdingSegments} innerRadius={70} outerRadius={97} selected={segment.id === selectedSegmentId} onSelect={onSelectSegment} />)}
@@ -149,7 +149,7 @@ type SegmentProps = {
 const RingSegment = memo(function RingSegment({ segment, segments, innerRadius, outerRadius, selected, onSelect }: Readonly<SegmentProps>) {
     const outlineStyle = { '--astra-outline-color': getContrastingColor(segment.color) } as CSSProperties;
     return (
-        <g className={`${styles.astraClockSolarSegment}${selected ? ` ${styles.astraClockSegmentSelected}` : ''}`} tabIndex={0} role='button' aria-label={`${segment.label}, ${formatTime(segment.start)} to ${formatTime(segment.end)}`} onClick={() => onSelect(segment)} onKeyDown={(event) => handleKeyboardActivation(event, () => onSelect(segment))}>
+        <g className={`${styles.astraClockSolarSegment}${selected ? ` ${styles.astraClockSegmentSelected}` : ''}`} tabIndex={0} role='button' aria-pressed={selected} aria-label={`${segment.label}, ${formatTime(segment.start)} to ${formatTime(segment.end)}`} onClick={() => onSelect(segment)} onKeyDown={(event) => handleKeyboardActivation(event, () => onSelect(segment))}>
             <path d={continuousSegmentPath(segment, segments, innerRadius, outerRadius)} fill={segment.color} stroke={segment.color} strokeWidth='0.9' strokeLinejoin='round' vectorEffect='non-scaling-stroke' />
             <path className={styles.astraClockSegmentOutline} style={outlineStyle} d={insetSegmentPath(segment, innerRadius, outerRadius)} />
         </g>
@@ -159,7 +159,7 @@ const RingSegment = memo(function RingSegment({ segment, segments, innerRadius, 
 const BirdingSegment = memo(function BirdingSegment({ segment, segments, innerRadius, outerRadius, selected, onSelect }: Readonly<SegmentProps>) {
     const outlineStyle = { '--astra-outline-color': getContrastingColor(segment.color) } as CSSProperties;
     return (
-        <g className={`${styles.astraBirdingSegment}${selected ? ` ${styles.astraClockSegmentSelected}` : ''}`} tabIndex={0} role='button' aria-label={`${segment.label}, ${formatTime(segment.start)} to ${formatTime(segment.end)}`} onClick={() => onSelect(segment)} onKeyDown={(event) => handleKeyboardActivation(event, () => onSelect(segment))}>
+        <g className={`${styles.astraBirdingSegment}${selected ? ` ${styles.astraClockSegmentSelected}` : ''}`} tabIndex={0} role='button' aria-pressed={selected} aria-label={`${segment.label}, ${formatTime(segment.start)} to ${formatTime(segment.end)}`} onClick={() => onSelect(segment)} onKeyDown={(event) => handleKeyboardActivation(event, () => onSelect(segment))}>
             <path d={continuousSegmentPath(segment, segments, innerRadius, outerRadius)} fill={segment.color} stroke={segment.color} strokeWidth='0.9' strokeLinejoin='round' vectorEffect='non-scaling-stroke' />
             <path className={styles.astraClockSegmentOutline} style={outlineStyle} d={insetSegmentPath(segment, innerRadius, outerRadius)} />
         </g>
@@ -174,7 +174,7 @@ const MoonRingSegment = memo(function MoonRingSegment({ segment, selected, onSel
 
     if (isFullDay) {
         return (
-            <g className={className} tabIndex={0} role='button' aria-label='Moonlight, all day' onClick={select} onKeyDown={(event) => handleKeyboardActivation(event, select)}>
+            <g className={className} tabIndex={0} role='button' aria-pressed={selected} aria-label='Moonlight, all day' onClick={select} onKeyDown={(event) => handleKeyboardActivation(event, select)}>
                 <path className={styles.astraMoonSegmentFill} d={fullAnnularPath(148, 160)} fillRule='evenodd' />
                 <g className={styles.astraMoonSegmentOutline} style={outlineStyle}>
                     <circle cx='160' cy='160' r='150.25' />
@@ -185,7 +185,7 @@ const MoonRingSegment = memo(function MoonRingSegment({ segment, selected, onSel
     }
 
     return (
-        <g className={className} tabIndex={0} role='button' aria-label={`${segment.label}, ${formatTime(segment.start)} to ${formatTime(segment.end)}`} onClick={select} onKeyDown={(event) => handleKeyboardActivation(event, select)}>
+        <g className={className} tabIndex={0} role='button' aria-pressed={selected} aria-label={`${segment.label}, ${formatTime(segment.start)} to ${formatTime(segment.end)}`} onClick={select} onKeyDown={(event) => handleKeyboardActivation(event, select)}>
             <path className={styles.astraMoonSegmentFill} d={annularSectorPath(segment.startMinutes, segment.endMinutes, 148, 160)} />
             <path className={styles.astraMoonSegmentOutline} style={outlineStyle} d={insetStandaloneSegmentPath(segment.startMinutes, segment.endMinutes, 148, 160)} />
         </g>
@@ -296,7 +296,7 @@ const MoonPercentageMarker = memo(function MoonPercentageMarker({ minutes, fract
     const percentage = Math.round(fraction * 100);
 
     return (
-        <g className={`${styles.astraBirdingPhaseMarker}${selected ? ` ${styles.astraBirdingMarkerSelected}` : ''}`} role='button' tabIndex={0} aria-label={`${phaseName}, ${percentage} percent illuminated`} onClick={select} onKeyDown={(event) => handleKeyboardActivation(event, select)}>
+        <g className={`${styles.astraBirdingPhaseMarker}${selected ? ` ${styles.astraBirdingMarkerSelected}` : ''}`} role='button' tabIndex={0} aria-pressed={selected} aria-label={`${phaseName}, ${percentage} percent illuminated`} onClick={select} onKeyDown={(event) => handleKeyboardActivation(event, select)}>
             <circle className={styles.astraBirdingPhaseMarkerPad} cx={point.x} cy={point.y} r='18.5' />
             <Moon className={styles.astraBirdingPhaseIcon} x={point.x - 8} y={point.y - 15} width='16' height='16' aria-hidden='true' />
             <text x={point.x} y={point.y + 9} textAnchor='middle' dominantBaseline='middle'>{percentage}%</text>

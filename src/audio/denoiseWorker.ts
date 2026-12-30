@@ -34,6 +34,10 @@ type DenoiseWorkerResponse = {
     spectrogram: { columns: number; rows: number; max: number; data: Float32Array };
 };
 
+// Superseded jobs are not cancellable here: the FFT work is synchronous, so
+// a `cancel` message could not be processed until it finished. The client
+// (denoiseWorkerClient.ts) therefore terminates and recreates the worker on
+// supersede, and ignores any result whose requestId is no longer active.
 self.onmessage = async (event: MessageEvent<DenoiseWorkerRequest | ClipWorkerRequest>) => {
     const request = event.data;
 
@@ -72,14 +76,14 @@ self.onmessage = async (event: MessageEvent<DenoiseWorkerRequest | ClipWorkerReq
             progress
         });
     };
-    const inputs = request.channels.map((channel) => channel.slice(0));
+    const inputs = request.channels;
     const denoised = bandRejectFilterChannels(inputs, request.sampleRate, request.blockedBands, request.intensity, postProgress);
     clampChannelsToUnit(denoised);
 
-    (self as unknown as { postMessage: (value: DenoiseWorkerResponse) => void }).postMessage({
+    (self as unknown as { postMessage: (value: DenoiseWorkerResponse, transfer?: Transferable[]) => void }).postMessage({
         type: 'result',
         requestId: request.requestId,
         channels: denoised,
         spectrogram: computeSpectrogramChannels(denoised[0], request.sampleRate, request.spectrogramColumns)
-    });
+    }, denoised.map((channel) => channel.buffer));
 };

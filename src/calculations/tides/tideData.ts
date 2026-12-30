@@ -1,5 +1,5 @@
 import { useStation, type Extreme, type Station } from '@neaps/tide-predictor';
-import { roundCoordinate, type Coordinates } from '../components/dateLocationUtils';
+import { getLocalCalendarDateParts, getZonedDateTime, roundCoordinate, shiftCalendarDateParts, type Coordinates } from '../components/dateLocationUtils';
 import defaultTideStations from './defaultTideStations.json';
 
 export type TideStation = Station & {
@@ -76,13 +76,17 @@ export async function fetchTideStations(coordinates: Coordinates, signal?: Abort
 }
 
 export function getTidePredictions(stations: TideStation[], date: Date): TidePrediction[] {
-    const selectedStart = startOfDay(date);
-    const selectedEnd = addDays(selectedStart, 1);
-    const calculationStart = addDays(selectedStart, -1);
-    const calculationEnd = addDays(selectedStart, 2);
+    // The selected calendar date is carried by the local calendar parts of
+    // `date` (constructed at local noon from the date input); each station
+    // then builds its own station-local day interval from those parts.
+    const selectedParts = getLocalCalendarDateParts(date);
 
     return stations.slice(0, 2).map((station) => {
         try {
+            const selectedStart = getZonedDateTime(selectedParts, 0, 0, 0, station.timezone);
+            const selectedEnd = getZonedDateTime(shiftCalendarDateParts(selectedParts, 1), 0, 0, 0, station.timezone);
+            const calculationStart = getZonedDateTime(shiftCalendarDateParts(selectedParts, -1), 0, 0, 0, station.timezone);
+            const calculationEnd = getZonedDateTime(shiftCalendarDateParts(selectedParts, 2), 0, 0, 0, station.timezone);
             const prediction = useStation(station, station.distance).getExtremesPrediction({
                 start: calculationStart,
                 end: calculationEnd,
@@ -220,18 +224,6 @@ function getDistanceWeight(distance: number | undefined): number {
     }
 
     return 1 / Math.max(distance, 0.001);
-}
-
-function startOfDay(date: Date): Date {
-    const start = new Date(date);
-    start.setHours(0, 0, 0, 0);
-    return start;
-}
-
-function addDays(date: Date, days: number): Date {
-    const result = new Date(date);
-    result.setDate(result.getDate() + days);
-    return result;
 }
 
 function getDefaultTideStations(coordinates: Coordinates): TideStation[] {

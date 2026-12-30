@@ -21,8 +21,7 @@
         "name": "Kap River",
         "description": "Kap River Nature Reserve is open to the public and a good birding spot.",
         "linkMap": "https://maps.app.goo.gl/ipJxdjdMtmyCwcae6",
-        "linkDocument": "https://drive.google.com/file/d/1Z0nneW6nO7DMJiVhPdlBpoP4zgu0bF06/view",
-        "linkWeb": ""
+        "linkDocument": "https://drive.google.com/file/d/1Z0nneW6nO7DMJiVhPdlBpoP4zgu0bF06/view"
       },
       "geometry": {
         "type": "Polygon",

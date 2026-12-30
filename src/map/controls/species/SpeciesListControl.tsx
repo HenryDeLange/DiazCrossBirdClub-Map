@@ -10,6 +10,7 @@ import { DrawerSearchField } from '../../components/DrawerSearchField';
 import { MapControlButton } from '../../components/MapControlButton';
 import { MapDrawer } from '../../components/MapDrawer';
 import drawerStyles from '../../components/MapDrawer.module.css';
+import { safeGetItem, safeSetItem } from '../../safeStorage';
 import { GBIFSpeciesCard } from './GBIFSpeciesCard';
 import { getINatCommonName } from './commonNames';
 import { getBufferedMapBounds, getMapVisibleRadiusKm } from './iNatObservationUrl';
@@ -31,7 +32,7 @@ function getStoredSpeciesGridSource(): 'inat' | 'gbif' {
     if (typeof window === 'undefined') {
         return 'inat';
     }
-    return window.localStorage.getItem(speciesGridSourceStorageKey) === 'gbif' ? 'gbif' : 'inat';
+    return safeGetItem(speciesGridSourceStorageKey) === 'gbif' ? 'gbif' : 'inat';
 }
 
 export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen, onToggle, onClose, onBack, locationName, initialSearchQuery, onSearchChanged, onShowSpeciesLayer, onOpenObservations, activeSpeciesLayer, onClearSpeciesLayer }: Readonly<SpeciesListControlProps>) {
@@ -286,7 +287,7 @@ export function SpeciesListControl({ drawerHeight, onDrawerHeightChange, isOpen,
     }, [isPrintViewOpen]);
 
     useEffect(() => {
-        window.localStorage.setItem(speciesGridSourceStorageKey, source);
+        safeSetItem(speciesGridSourceStorageKey, source);
     }, [source]);
 
     return (
