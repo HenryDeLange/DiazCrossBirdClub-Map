@@ -419,9 +419,9 @@
 .spectrogramBandDrawing { cursor: crosshair; touch-action: none; }
 
 /* Region outside every drawn keep band. Dimmed while a band tool is armed
-   (so a drag reads as "keep this strip, drop the rest") and whenever noise
-   reduction is on, at the selected intensity. The base rule is the 50%
-   strength; the full class darkens it for 100%. */
+   (so a drag reads as "keep this strip, drop the rest") and whenever the
+   band mute is on, at the selected intensity. The partial class is used for
+   the 65% strength; the full class darkens it for 100%. */
 .bandDimMask {
     position: absolute;
     left: 0;

@@ -226,9 +226,9 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
 
     // Applies the staged band edits, updates the axis markers, and only then
     // lets the denoise pipeline/cache key follow the new committed selection.
-    // Adding the first band while the mute is off switches it on at half so
-    // the selection is audible immediately. An explicit strength set before
-    // the commit stays.
+    // Adding the first band while the mute is off switches it on at the
+    // partial strength so the selection is audible immediately. An explicit
+    // strength set before the commit stays.
     const applyPendingKeepBands = useCallback(() => {
         stopPreview();
 
@@ -243,7 +243,7 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
         setPendingBands(pendingBands);
 
         if (firstBand && denoiseIntensity === 0 && pendingBands.length > 0) {
-            setDenoiseIntensityState(0.5);
+            setDenoiseIntensityState(0.65);
         }
     }, [clearSaveFeedback, denoiseIntensity, keepBands.length, pendingBands, pendingBandsDirty, stopPreview]);
 

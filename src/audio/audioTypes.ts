@@ -5,9 +5,9 @@ export type PermissionDialog = 'explanation' | 'blocked' | null;
 export type TrimHandleName = 'start' | 'end';
 // The three band-mute strengths, picked from a linked toggle group in the
 // spectrogram header: audio outside the drawn keep bands is left untouched
-// (0), halved (0.5), or silenced (1).
-// Adding the first keep band switches the strength on at half automatically.
-export type DenoiseIntensity = 0 | 0.5 | 1;
+// (0), reduced by 65% (0.65), or silenced (1).
+// Adding the first keep band switches the strength on at 65% automatically.
+export type DenoiseIntensity = 0 | 0.65 | 1;
 
 // One frequency range the user drew on the spectrogram to keep. Everything
 // outside the drawn bands is attenuated at the selected mute strength.

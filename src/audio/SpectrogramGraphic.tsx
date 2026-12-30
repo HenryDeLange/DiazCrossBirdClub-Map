@@ -16,9 +16,9 @@ type TrimDraft = { start: number; end: number };
 type BandTool = 'draw' | 'erase' | null;
 
 // Icon for each band-mute strength in the header's linked toggle group:
-// plain AudioLines for off, crossed for half, and off for full.
+// plain AudioLines for off, crossed for partial, and off for full.
 function denoiseIntensityIcon(intensity: DenoiseIntensity) {
-    return intensity === 0 ? AudioLines : intensity === 0.5 ? AudioLinesX : AudioLinesOff;
+    return intensity === 0 ? AudioLines : intensity === 0.65 ? AudioLinesX : AudioLinesOff;
 }
 
 // Smallest vertical drag (as a share of the graphic height) that still counts
@@ -125,7 +125,7 @@ type SpectrogramGraphicProps = {
     scale: SpectrogramScale;
     previewAudioRef: RefObject<HTMLAudioElement | null>;
     // Current band-mute strength, picked from the header's linked toggle
-    // group; the dim masks mirror it (half strength at 50%, full at 100%).
+    // group; the dim masks mirror it (partial strength at 65%, full at 100%).
     denoiseIntensity: DenoiseIntensity;
     onDenoiseIntensityChange: (intensity: DenoiseIntensity) => void;
     // Staged visual edits to the drawn keep bands: while 'draw' is armed a
@@ -813,11 +813,11 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                         a band tool is armed (so a drag reads as "keep this,
                         drop that") or the band mute is on (so the retained
                         strips stay normal colour while the rest matches the
-                        intensity: half-strength at 50%, full at 100%). */}
+                        intensity: partial strength at 65%, full at 100%). */}
                     {displayGaps(drawnBands).map((gap, index) => (
                         <div
                             key={`gap-${index}`}
-                            className={`${styles.bandDimMask} ${denoiseIntensity === 0.5 ? styles.bandDimMaskPartial : ''} ${denoiseIntensity === 1 ? styles.bandDimMaskFull : ''}`}
+                            className={`${styles.bandDimMask} ${denoiseIntensity === 0.65 ? styles.bandDimMaskPartial : ''} ${denoiseIntensity === 1 ? styles.bandDimMaskFull : ''}`}
                             style={{
                                 top: `${gap.top * 100}%`,
                                 height: `${(gap.bottom - gap.top) * 100}%`,

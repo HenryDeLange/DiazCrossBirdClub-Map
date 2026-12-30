@@ -216,7 +216,7 @@ function buildBandRejectGain(sampleRate: number, size: number, blocked: Frequenc
 // matching the inverse transform's size scaling), a per-bin gain curve of
 // zeros inside the blocked ranges, and overlap-add resynthesis. A full window
 // of zero padding on each side keeps the clip edges from fading. `mix`
-// crossfades the result with the raw input so the mute strengths (half or
+// crossfades the result with the raw input so the mute strengths (partial or
 // full) carry meaning.
 type BandRejectState = {
     amount: number;
