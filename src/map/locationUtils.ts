@@ -1,5 +1,5 @@
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
-import { LatLngBounds, Point, type LatLngExpression, type Map as LeafletMap } from 'leaflet';
+import { LatLngBounds, type LatLngExpression, type Map as LeafletMap } from 'leaflet';
 import { ASTRA_PATH, getBasePathname, joinPath, TIDES_PATH } from '../appRouting';
 import type { FeatureProps } from './geojson/types';
 
@@ -215,28 +215,6 @@ export function focusLocationGroup(
     if (bounds) {
         map.fitBounds(bounds, { padding: [28, 28], maxZoom: 16 });
     }
-}
-
-export function needsLocationGroupMove(
-    map: LeafletMap,
-    heading: Feature<Geometry, FeatureProps>,
-    items: FeatureGroupItem[]
-): boolean {
-    const features = [heading, ...items.map((item) => item.feature).filter((feature) => !isAccessRoadFeature(feature))];
-
-    if (features.length === 1 && heading.geometry.type === 'Point') {
-        const [lng, lat] = heading.geometry.coordinates;
-        const target: [number, number] = [lat, lng];
-        return map.getZoom() < 15 || map.getCenter().distanceTo(target) >= 1;
-    }
-
-    const bounds = getFeatureGroupBounds(features);
-    if (!bounds) {
-        return false;
-    }
-
-    const targetZoom = Math.min(16, map.getBoundsZoom(bounds, false, new Point(28, 28)));
-    return map.getZoom() !== targetZoom || map.getCenter().distanceTo(bounds.getCenter()) >= 1;
 }
 
 export function getFeatureGroupBounds(features: Feature<Geometry, FeatureProps>[]): LatLngBounds | null {
