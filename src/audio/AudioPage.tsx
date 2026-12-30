@@ -60,7 +60,7 @@ function AudioEditorRecording({ recording, onRerecord }: Readonly<AudioEditorRec
                 gainPercent={editor.gainPercent}
                 denoisingBusy={editor.denoisingBusy}
                 isPlaying={editor.isPlaying}
-                saved={editor.saved}
+                saveState={editor.saveState}
                 onGainChange={handleGainChange}
                 onPlayToggle={() => void editor.togglePlayback()}
                 onSave={() => void editor.saveClip()}

@@ -46,9 +46,53 @@ export function useAudioRecorder(): AudioRecorderState {
     const chunksRef = useRef<Blob[]>([]);
     const recordStartRef = useRef(0);
     const recordingIdRef = useRef(0);
+    const wakeLockRef = useRef<WakeLockSentinel | null>(null);
+
+    // Holds a screen Wake Lock for the whole capture so Android (and other
+    // mobile) screens stay on instead of locking and interrupting the
+    // recording. Unsupported browsers simply fall through: chunks still
+    // arrive in 250 ms slices, so anything already captured survives a
+    // background/lock suspension and is processed when the recorder stops.
+    const acquireWakeLock = useCallback(async () => {
+        if (!('wakeLock' in navigator) || wakeLockRef.current) {
+            return;
+        }
+
+        try {
+            const lock = await navigator.wakeLock.request('screen');
+            wakeLockRef.current = lock;
+            lock.addEventListener('release', () => {
+                if (wakeLockRef.current === lock) {
+                    wakeLockRef.current = null;
+                }
+            });
+        } catch {
+            // Unsupported or unavailable: recording continues without it.
+        }
+    }, []);
+
+    const releaseWakeLock = useCallback(() => {
+        void wakeLockRef.current?.release().catch(() => undefined);
+        wakeLockRef.current = null;
+    }, []);
+
+    // The lock is released automatically when the page hides; re-acquire it
+    // as soon as the page is visible again so a recording resumed from the
+    // background keeps the screen awake.
+    useEffect(() => {
+        const handleVisibilityChange = () => {
+            if (document.visibilityState === 'visible' && recorderRef.current?.state === 'recording') {
+                void acquireWakeLock();
+            }
+        };
+
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }, [acquireWakeLock]);
 
     useEffect(() => {
         return () => {
+            releaseWakeLock();
             streamRef.current?.getTracks().forEach((track) => track.stop());
 
             if (recorderRef.current && recorderRef.current.state !== 'inactive') {
@@ -57,7 +101,7 @@ export function useAudioRecorder(): AudioRecorderState {
 
             closeDecodeContext();
         };
-    }, []);
+    }, [releaseWakeLock]);
 
     useEffect(() => {
         if (status !== 'recording') {
@@ -100,9 +144,11 @@ export function useAudioRecorder(): AudioRecorderState {
                 recordStartRef.current = Date.now();
                 setElapsedSeconds(0);
                 setStatus('recording');
+                void acquireWakeLock();
             };
 
             recorder.onerror = () => {
+                releaseWakeLock();
                 stream.getTracks().forEach((track) => track.stop());
                 streamRef.current = null;
                 setStatus('idle');
@@ -110,6 +156,7 @@ export function useAudioRecorder(): AudioRecorderState {
             };
 
             recorder.onstop = async () => {
+                releaseWakeLock();
                 // The capture ends here, even though decoding takes a moment:
                 // this is the timestamp saved clips are named after.
                 const finishedAt = new Date();
@@ -155,7 +202,7 @@ export function useAudioRecorder(): AudioRecorderState {
                 setPermissionDialog('blocked');
             }
         }
-    }, []);
+    }, [acquireWakeLock, releaseWakeLock]);
 
     const requestRecording = useCallback(async () => {
         setError('');
@@ -192,11 +239,12 @@ export function useAudioRecorder(): AudioRecorderState {
     // The editor is mounted with the recording as its key, so clearing the
     // recording here also unmounts (and resets) every clip setting.
     const discardRecording = useCallback(() => {
+        releaseWakeLock();
         recorderRef.current = null;
         setStatus('idle');
         setError('');
         setRecording(null);
-    }, []);
+    }, [releaseWakeLock]);
 
     const closePermissionDialog = useCallback(() => setPermissionDialog(null), []);
 

@@ -1,6 +1,7 @@
-import { Download, File, Mic, Pause, Play, Volume2 } from 'lucide-react';
+import { CircleCheck, Download, File, Loader, Mic, Pause, Play, Volume2 } from 'lucide-react';
 import { memo, useState } from 'react';
 import { gainStepPercent, maxGainPercent } from './audioUtils';
+import type { SaveState } from './useAudioEditor';
 import styles from './AudioPage.module.css';
 
 type ClipControlsProps = {
@@ -8,7 +9,7 @@ type ClipControlsProps = {
     gainPercent: number;
     denoisingBusy: boolean;
     isPlaying: boolean;
-    saved: boolean;
+    saveState: SaveState;
     onGainChange: (value: number) => void;
     onPlayToggle: () => void;
     onSave: () => void;
@@ -23,12 +24,14 @@ export const ClipControls = memo(function ClipControls({
     gainPercent,
     denoisingBusy,
     isPlaying,
-    saved,
+    saveState,
     onGainChange,
     onPlayToggle,
     onSave,
     onRerecord
 }: Readonly<ClipControlsProps>) {
+    const isSaving = saveState === 'preparing';
+    const isBusy = denoisingBusy || isSaving;
     // Draft level while the slider is being dragged or held open: the clip
     // pipeline (and the spectrogram overlay redraw) only runs when the drag
     // finishes, so dragging stays responsive on slow devices.
@@ -58,7 +61,7 @@ export const ClipControls = memo(function ClipControls({
                         setDraftGain(null);
                         onGainChange(defaultGainPercent);
                     }}
-                    disabled={denoisingBusy || gainPercent === defaultGainPercent}
+                    disabled={isBusy || gainPercent === defaultGainPercent}
                     title='Reset the volume to 100%'
                     aria-label='Reset the volume to 100%'
                 >
@@ -71,7 +74,7 @@ export const ClipControls = memo(function ClipControls({
                     max={maxGainPercent}
                     step={gainStepPercent}
                     value={committedGain}
-                    disabled={denoisingBusy}
+                    disabled={isBusy}
                     onChange={(event) => setDraftGain(Number(event.target.value))}
                     onPointerUp={commitDraftGain}
                     onPointerCancel={commitDraftGain}
@@ -92,7 +95,7 @@ export const ClipControls = memo(function ClipControls({
                     type='button'
                     className={styles.actionButton}
                     onClick={onRerecord}
-                    disabled={denoisingBusy}
+                    disabled={isBusy}
                     title='Discard this recording and record again'
                     aria-label='Discard this recording and record again'
                 >
@@ -102,7 +105,7 @@ export const ClipControls = memo(function ClipControls({
                     type='button'
                     className={`${styles.actionButton} ${styles.primaryActionButton}`}
                     onClick={onPlayToggle}
-                    disabled={denoisingBusy}
+                    disabled={isBusy}
                     title={isPlaying ? 'Stop preview' : 'Play the edited clip'}
                     aria-label={isPlaying ? 'Stop preview' : 'Play the edited clip'}
                 >
@@ -110,17 +113,23 @@ export const ClipControls = memo(function ClipControls({
                 </button>
                 <button
                     type='button'
-                    className={`${styles.actionButton} ${styles.outlineActionButton}`}
+                    className={`${styles.actionButton} ${styles.outlineActionButton} ${isSaving ? styles.actionButtonSaving : ''} ${saveState === 'started' ? styles.actionButtonSaved : ''}`}
                     onClick={onSave}
-                    disabled={denoisingBusy}
-                    title='Save the edited clip as a WAV file'
-                    aria-label='Save the edited clip as a WAV file'
+                    disabled={isBusy}
+                    title={isSaving ? 'Preparing clip for download' : 'Save the edited clip as a WAV file'}
+                    aria-label={isSaving ? 'Preparing clip for download' : 'Save the edited clip as a WAV file'}
                 >
-                    <Download />
+                    {isSaving ? <Loader className={styles.saveSpinner} aria-hidden='true' /> : saveState === 'started' ? <CircleCheck className={styles.saveCheck} aria-hidden='true' /> : <Download aria-hidden='true' />}
                 </button>
             </div>
 
-            {saved && <p className={styles.savedMessage}>Clip download started. Check your device downloads.</p>}
+            {/* Reserved space keeps the card from jumping; the two phases are
+                separate states — busy while preparing, then a brief check
+                once the file is handed to the browser. */}
+            <p className={`${styles.saveStatus} ${isSaving ? styles.saveStatusPreparing : ''} ${saveState === 'started' ? styles.saveStatusStarted : ''}`} role='status' aria-live='polite'>
+                {isSaving && <> <Loader className={styles.saveSpinner} aria-hidden='true' /> Preparing clip…</>}
+                {saveState === 'started' && <> <CircleCheck className={styles.saveCheck} aria-hidden='true' /> Clip download started. Check your device downloads.</>}
+            </p>
         </>
     );
 });

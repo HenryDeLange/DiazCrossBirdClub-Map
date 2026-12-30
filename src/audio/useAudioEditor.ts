@@ -6,22 +6,27 @@ import { buildSpectrogramScale } from './spectrogramScale';
 import type { SpectrogramScale } from './spectrogramScale';
 import type { ClipView, DenoiseIntensity, FrequencyAxis, KeepBand, Recording } from './audioTypes';
 
-// The denoise job for a trim only starts once the settings have been stable
-// for this long, so dragging handles or changing the denoise preset never
-// spams the worker with a job per pointer move.
-const denoiseAutoRunDelayMs = 300;
-// Quick denoise jobs finish within this grace period and must never flash the
-// busy overlay; only slower jobs flag the UI as busy.
-const denoiseOverlayDelayMs = 250;
+// Commits only happen on release (drags) or on a discrete toggle/key, never
+// per pointer move, so denoise and clip-view work starts immediately on
+// commit instead of waiting out a debounce or busy-overlay grace period.
+// A blob download exposes no completion event, so the "started" feedback is
+// transient only: it confirms the file was handed to the browser, not that
+// the OS finished writing it.
+const saveResetDelayMs = 3_000;
 const downloadRevokeDelayMs = 10_000;
 const processingFailedError = 'The clip could not be processed. Please try again.';
+// Distinct save phases: 'preparing' shows the busy spinner while the clip is
+// rendered/encoded, 'started' is the brief animated confirmation that the
+// download was handed to the browser, and it auto-resets to 'idle'.
+export type SaveState = 'idle' | 'preparing' | 'started';
+
 export type AudioEditorState = {
     trimStart: number;
     trimEnd: number;
     gainPercent: number;
     denoiseIntensity: DenoiseIntensity;
     isPlaying: boolean;
-    saved: boolean;
+    saveState: SaveState;
     error: string;
     denoisingBusy: boolean;
     clipView: ClipView | null;
@@ -55,14 +60,16 @@ export type AudioEditorState = {
 // caches, preview audio, and the saved flag all start fresh per capture and
 // never leak between recordings.
 export function useAudioEditor(recording: Recording): AudioEditorState {
-    const [trimStart, setTrimStart] = useState(0);
-    const [trimEnd, setTrimEnd] = useState(recording.duration);
-    const [gainPercent, setGainPercent] = useState(100);
-    const [denoiseIntensity, setDenoiseIntensity] = useState<DenoiseIntensity>(0);
+    const [trimStart, setTrimStartState] = useState(0);
+    const [trimEnd, setTrimEndState] = useState(recording.duration);
+    const [gainPercent, setGainPercentState] = useState(100);
+    const [denoiseIntensity, setDenoiseIntensityState] = useState<DenoiseIntensity>(0);
     const [isPlaying, setIsPlaying] = useState(false);
-    const [saved, setSaved] = useState(false);
+    const [saveState, setSaveState] = useState<SaveState>('idle');
     const [error, setError] = useState('');
     const [denoisingBusy, setDenoisingBusy] = useState(false);
+    const saveStateTimerRef = useRef(0);
+    const savingRef = useRef(false);
     // Bumped whenever a denoise result lands, because the cached result lives
     // in a ref and would otherwise never notify the clip-view effect that the
     // spectrogram it is showing is now stale.
@@ -81,7 +88,6 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
     const [clipView, setClipView] = useState<ClipView | null>(null);
     const denoiseInFlightRef = useRef<{ key: string; promise: Promise<DenoiseJobResult> } | null>(null);
     const denoiseGenerationRef = useRef(0);
-    const denoiseOverlayTimerRef = useRef(0);
     const previewUrlRef = useRef<string | null>(null);
     const previewAudioRef = useRef<HTMLAudioElement | null>(null);
     // Clip-time position the preview should start (or continue) from when the
@@ -135,10 +141,64 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
         setIsPlaying(false);
     }, []);
 
+    // Any edit invalidates the previous save confirmation, so it never
+    // lingers over settings that no longer match the downloaded clip.
+    const clearSaveFeedback = useCallback(() => {
+        if (saveStateTimerRef.current !== 0) {
+            window.clearTimeout(saveStateTimerRef.current);
+            saveStateTimerRef.current = 0;
+        }
+
+        setSaveState('idle');
+    }, []);
+
+    // Commit wrappers: flag busy synchronously, before the denoise/clip-view
+    // effects ever run, so the spinner appears on the same frame the setting
+    // changes instead of after a debounce/grace period. No-ops (same value)
+    // never flash the busy state.
+    const setTrimStart = useCallback((value: number) => {
+        if (value === trimStart) {
+            return;
+        }
+
+        clearSaveFeedback();
+        setDenoisingBusy(true);
+        setTrimStartState(value);
+    }, [clearSaveFeedback, trimStart]);
+
+    const setTrimEnd = useCallback((value: number) => {
+        if (value === trimEnd) {
+            return;
+        }
+
+        clearSaveFeedback();
+        setDenoisingBusy(true);
+        setTrimEndState(value);
+    }, [clearSaveFeedback, trimEnd]);
+
+    // Volume is not part of the denoise cache key, so it must not flag
+    // denoisingBusy: no denoise job would ever run to clear it. The
+    // clip-view effect flags clipViewBusy synchronously for gain changes
+    // instead (and needs no busy flag at all when returning to 100%).
+    const setGainPercent = useCallback((value: number) => {
+        if (value === gainPercent) {
+            return;
+        }
+
+        clearSaveFeedback();
+        setGainPercentState(value);
+    }, [clearSaveFeedback, gainPercent]);
+
     const selectDenoiseIntensity = useCallback((intensity: DenoiseIntensity) => {
+        if (intensity === denoiseIntensity) {
+            return;
+        }
+
         stopPreview();
-        setDenoiseIntensity(intensity);
-    }, [stopPreview]);
+        clearSaveFeedback();
+        setDenoisingBusy(true);
+        setDenoiseIntensityState(intensity);
+    }, [clearSaveFeedback, denoiseIntensity, stopPreview]);
 
     // Both mutate the visual band set while a tool is armed, so an in-flight
     // preview of the old selection is stopped first. Neither mutator processes
@@ -175,13 +235,15 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
         }
 
         const firstBand = keepBands.length === 0;
+        clearSaveFeedback();
+        setDenoisingBusy(true);
         setKeepBands(pendingBands);
         setPendingBands(pendingBands);
 
         if (firstBand && denoiseIntensity === 0 && pendingBands.length > 0) {
-            setDenoiseIntensity(0.5);
+            setDenoiseIntensityState(0.5);
         }
-    }, [denoiseIntensity, keepBands.length, pendingBands, pendingBandsDirty, stopPreview]);
+    }, [clearSaveFeedback, denoiseIntensity, keepBands.length, pendingBands, pendingBandsDirty, stopPreview]);
 
     const buildDenoiseRequest = useCallback((): { key: string; request: DenoiseJobRequest } | null => {
         const intensity = denoiseIntensity;
@@ -215,22 +277,10 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
 
         denoiseGenerationRef.current += 1;
         const generation = denoiseGenerationRef.current;
+        // Busy from the first frame of the job, not after a grace period.
+        setDenoisingBusy(true);
 
-        const startOverlay = () => {
-            if (denoiseOverlayTimerRef.current !== 0) {
-                return;
-            }
-
-            denoiseOverlayTimerRef.current = window.setTimeout(() => {
-                denoiseOverlayTimerRef.current = 0;
-
-                if (denoiseGenerationRef.current === generation) {
-                    setDenoisingBusy(true);
-                }
-            }, denoiseOverlayDelayMs);
-        };
-
-        const promise = runDenoiseJob(request, startOverlay)
+        const promise = runDenoiseJob(request)
             .then((result) => {
                 if (denoiseGenerationRef.current !== generation) {
                     throw new DenoiseCancelledError();
@@ -242,11 +292,6 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
             })
             .finally(() => {
                 if (denoiseGenerationRef.current === generation) {
-                    if (denoiseOverlayTimerRef.current !== 0) {
-                        window.clearTimeout(denoiseOverlayTimerRef.current);
-                        denoiseOverlayTimerRef.current = 0;
-                    }
-
                     setDenoisingBusy(false);
                 }
 
@@ -261,10 +306,11 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
         return promise;
     }, []);
 
-    // Keep the finished denoise pipeline in sync with the selected trim: after
-    // the settings settle for a moment, process the clip so dragging handles
-    // and intensity changes do not spam the worker (and so its spectrogram
-    // is ready by the time playback needs it).
+    // Keep the finished denoise pipeline in sync with committed settings,
+    // starting immediately on commit (drags commit only on release, so there
+    // is no per-move spam). A busy flag set by the commit wrapper is cleared
+    // here when the result is already cached; an in-flight job for the same
+    // key clears it when it finishes.
     useEffect(() => {
         const built = buildDenoiseRequest();
 
@@ -275,6 +321,7 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
         const finished = denoiseResultRef.current;
 
         if (finished && finished.key === built.key) {
+            setDenoisingBusy(false);
             return;
         }
 
@@ -284,11 +331,7 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
             return;
         }
 
-        const timer = window.setTimeout(() => {
-            void startDenoise(built.key, built.request).catch(() => undefined);
-        }, denoiseAutoRunDelayMs);
-
-        return () => window.clearTimeout(timer);
+        void startDenoise(built.key, built.request).catch(() => undefined);
     }, [buildDenoiseRequest, startDenoise]);
 
     // Keep the clip spectrogram in sync with the trim handles, volume, and
@@ -334,13 +377,8 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
         const channel = sourceBuffer ? sourceBuffer.getChannelData(0).slice(0) : sliceChannels(recording.buffer, trimStart, trimEnd)[0];
         const sampleRate = sourceBuffer ? sourceBuffer.sampleRate : recording.buffer.sampleRate;
         const generation = ++clipGenerationRef.current;
-        // Flag the busy state from a task callback, not the effect body, so
-        // the flag never cascades a render inside the effect itself.
-        void Promise.resolve().then(() => {
-            if (generation === clipGenerationRef.current) {
-                setClipViewBusy(true);
-            }
-        });
+        // Busy on the same frame the commit renders, not a tick later.
+        setClipViewBusy(true);
 
         void runClipSpectrogramJob({ channel, sampleRate, gain: gainPercent / 100, columns: SPECTROGRAM_COLUMNS })
             .then(({ spectrogram }) => {
@@ -382,6 +420,11 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
     // Stop the preview when the editor or the recording goes away.
     useEffect(() => {
         return () => {
+            if (saveStateTimerRef.current !== 0) {
+                window.clearTimeout(saveStateTimerRef.current);
+                saveStateTimerRef.current = 0;
+            }
+
             previewAudioRef.current?.pause();
             previewAudioRef.current = null;
 
@@ -497,6 +540,19 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
     }, [trimEnd, trimStart]);
 
     const saveClip = useCallback(async () => {
+        if (savingRef.current) {
+            return;
+        }
+
+        savingRef.current = true;
+        // Busy before any await, so the spinner shows on the click itself.
+        if (saveStateTimerRef.current !== 0) {
+            window.clearTimeout(saveStateTimerRef.current);
+            saveStateTimerRef.current = 0;
+        }
+
+        setSaveState('preparing');
+        setError('');
         stopPreview();
         // At Off (or with nothing blocked) the job is a passthrough, so the
         // saved file and the preview always share one pipeline.
@@ -515,12 +571,22 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
             // starts, so the timestamp stays meaningful.
             anchor.download = clipFileName(recording.finishedAt);
             anchor.click();
-            setSaved(true);
+            // Only now is the file handed to the browser; show the transient
+            // confirmation and auto-dismiss it instead of leaving it up.
+            setSaveState('started');
+            saveStateTimerRef.current = window.setTimeout(() => {
+                saveStateTimerRef.current = 0;
+                setSaveState('idle');
+            }, saveResetDelayMs);
             window.setTimeout(() => URL.revokeObjectURL(url), downloadRevokeDelayMs);
         } catch (saveError) {
             if (!(saveError instanceof DenoiseCancelledError)) {
                 setError(processingFailedError);
             }
+
+            setSaveState('idle');
+        } finally {
+            savingRef.current = false;
         }
     }, [applyOutputGain, buildDenoiseRequest, gainPercent, recording, sampleRate, startDenoise, stopPreview, trimEnd, trimStart]);
 
@@ -530,7 +596,7 @@ export function useAudioEditor(recording: Recording): AudioEditorState {
         gainPercent,
         denoiseIntensity,
         isPlaying,
-        saved,
+        saveState,
         error,
         denoisingBusy,
         clipView,

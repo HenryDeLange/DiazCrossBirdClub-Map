@@ -809,7 +809,7 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                     {denoisingBusy && (
                         <div className={styles.denoiseOverlay} role='status' aria-live='polite'>
                             <Loader className={styles.denoiseSpinner} aria-hidden='true' />
-                            <span>Applying band mute…</span>
+                            <span>{denoiseIntensity > 0 ? 'Applying band mute…' : 'Updating clip…'}</span>
                         </div>
                     )}
                     {!denoisingBusy && clipViewBusy && (
