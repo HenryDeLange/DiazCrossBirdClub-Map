@@ -18,6 +18,7 @@ export function FeaturePropertiesEditor({ canDemoteTitleToSpot, disabled, featur
     const properties = feature.properties;
     const isCoastal = properties.isCoastal ?? false;
     const isLine = lineTypes.has(geometryType);
+    const isTitle = geometryType === 'Point' && properties.category === 'title';
 
     const setProperty = (key: keyof FeatureProps, value: string | number | boolean) => {
         const updated: Record<string, unknown> = { ...properties };
@@ -76,18 +77,20 @@ export function FeaturePropertiesEditor({ canDemoteTitleToSpot, disabled, featur
                 </label>
             )}
 
-            <label className={styles.field}>
-                <span>Map link</span>
-                <input type='url' value={properties.linkMap ?? ''} onChange={(event) => setProperty('linkMap', event.target.value)} placeholder='https://' />
-            </label>
-            <label className={styles.field}>
-                <span>Document link</span>
-                <input type='url' value={properties.linkDocument ?? ''} onChange={(event) => setProperty('linkDocument', event.target.value)} placeholder='https://' />
-            </label>
-            <label className={styles.field}>
-                <span>Web link</span>
-                <input type='url' value={properties.linkWeb ?? ''} onChange={(event) => setProperty('linkWeb', event.target.value)} placeholder='https://' />
-            </label>
+            {!isTitle && <>
+                <label className={styles.field}>
+                    <span>Map link</span>
+                    <input type='url' value={properties.linkMap ?? ''} onChange={(event) => setProperty('linkMap', event.target.value)} placeholder='https://' />
+                </label>
+                <label className={styles.field}>
+                    <span>Document link</span>
+                    <input type='url' value={properties.linkDocument ?? ''} onChange={(event) => setProperty('linkDocument', event.target.value)} placeholder='https://' />
+                </label>
+                <label className={styles.field}>
+                    <span>Web link</span>
+                    <input type='url' value={properties.linkWeb ?? ''} onChange={(event) => setProperty('linkWeb', event.target.value)} placeholder='https://' />
+                </label>
+            </>}
             </fieldset>
         </div>
     );

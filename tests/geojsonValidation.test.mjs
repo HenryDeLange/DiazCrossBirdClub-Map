@@ -31,7 +31,7 @@ const validCases = [
     ['multi-feature collection with title first', collection(title(), spot(), line())],
     ['title point may be coastal', collection(title({ isCoastal: true }), spot())],
     ['string and numeric style properties', collection(title(), polygon({ stroke: '#111111', fill: '#222222', 'stroke-width': 2, 'stroke-opacity': 0.5, 'fill-opacity': 1, visibility: true }))],
-    ['non-empty links', collection(title({ linkMap: 'https://example.com/map', linkDocument: 'https://example.com/doc', linkWeb: 'https://example.com' }), spot())]
+    ['non-empty links on a spot', collection(title(), spot({ linkMap: 'https://example.com/map', linkDocument: 'https://example.com/doc', linkWeb: 'https://example.com' }))]
 ];
 
 for (const [name, value] of validCases) {
@@ -68,6 +68,9 @@ const invalidCases = [
     ['non-string link', collection(spot({ linkWeb: 42 })), /linkWeb must be non-empty text/],
     ['empty linkMap', collection(spot({ linkMap: '' })), /linkMap must be non-empty text/],
     ['whitespace linkDocument', collection(spot({ linkDocument: '  ' })), /linkDocument must be non-empty text/],
+    ['linkMap on a title', collection(title({ linkMap: 'https://example.com/map' }), spot()), /linkMap is not allowed on a title point/],
+    ['linkDocument on a title', collection(title({ linkDocument: 'https://example.com/doc' }), spot()), /linkDocument is not allowed on a title point/],
+    ['linkWeb on a single title', collection(title({ linkWeb: 'https://example.com' })), /linkWeb is not allowed on a title point/],
     ['javascript link', collection(spot({ linkWeb: 'javascript:alert(1)' })), /linkWeb must use an http or https URL/],
     ['relative link', collection(spot({ linkMap: '/location' })), /linkMap must use an http or https URL/],
     ['negative stroke-width', collection(line({ 'stroke-width': -1 })), /stroke-width must be a non-negative number/],

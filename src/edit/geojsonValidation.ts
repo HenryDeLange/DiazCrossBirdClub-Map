@@ -94,6 +94,14 @@ export function validateFeatureCollection(value: unknown): ValidationResult {
             }
         }
 
+        if (geometry.type === 'Point' && featureProperties.category === 'title') {
+            for (const key of ['linkDocument', 'linkMap', 'linkWeb']) {
+                if (featureProperties[key] !== undefined) {
+                    errors.push(`${label}: ${key} is not allowed on a title point.`);
+                }
+            }
+        }
+
         if (featureProperties.visibility !== undefined && (polygonTypes.has(geometry.type) === false || typeof featureProperties.visibility !== 'boolean')) {
             errors.push(`${label}: visibility must be a boolean on a polygon.`);
         }

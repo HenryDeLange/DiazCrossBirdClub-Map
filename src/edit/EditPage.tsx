@@ -1,6 +1,6 @@
 import type { FeatureCollection, Geometry } from 'geojson';
 import {
-    ArrowLeft, Check, ChevronDown, ChevronUp, CircleCheck, Clipboard, ClipboardPaste, Layers,
+    ArrowLeft, Check, ChevronDown, ChevronUp, CircleCheck, Clipboard, ClipboardCheck, ClipboardPaste, Layers,
     LoaderCircle, MapPin, Plus, Redo2, Route, Trash2, TriangleAlert, Undo2, VectorPolygon, X
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
@@ -51,7 +51,8 @@ export default function EditPage() {
     const [editorMode, setEditorMode] = useState<EditorMode>('fields');
     const [rawGeoJson, setRawGeoJson] = useState('');
     const [rawErrors, setRawErrors] = useState<string[]>([]);
-    const [clipboardFeedback, setClipboardFeedback] = useState('');
+    const [clipboardSuccess, setClipboardSuccess] = useState<'copy' | 'paste' | null>(null);
+    const clipboardSuccessTimeout = useRef<number | null>(null);
     const [files] = useState(() => getGeoJsonFiles());
     const [locationSearch, setLocationSearch] = useState('');
     const [debouncedLocationSearch, setDebouncedLocationSearch] = useState('');
@@ -82,6 +83,12 @@ export default function EditPage() {
         const timeout = window.setTimeout(() => setDebouncedLocationSearch(locationSearch.trim().toLowerCase()), 250);
         return () => window.clearTimeout(timeout);
     }, [locationSearch]);
+
+    useEffect(() => () => {
+        if (clipboardSuccessTimeout.current !== null) {
+            window.clearTimeout(clipboardSuccessTimeout.current);
+        }
+    }, []);
 
     useEffect(() => {
         if (!activeDocument?.dirty) {
@@ -256,7 +263,7 @@ export default function EditPage() {
             setRawGeoJson(serializeFeatures(features));
             setRawErrors([]);
             setEditorMode('fields');
-            setClipboardFeedback('');
+            setClipboardSuccess(null);
             setSelectedFeature(0);
             setMobileEditorTab('locations');
             setConfirmDelete(false);
@@ -295,7 +302,7 @@ export default function EditPage() {
         setRawGeoJson(serializeFeatures([firstFeature]));
         setRawErrors([]);
         setEditorMode('fields');
-        setClipboardFeedback('');
+        setClipboardSuccess(null);
         setSelectedFeature(0);
         setMobileEditorTab('locations');
         setNewLocationName('');
@@ -391,13 +398,24 @@ export default function EditPage() {
             setRawGeoJson(serializeFeatures(activeDocument.features));
             setRawErrors([]);
         }
-        setClipboardFeedback('');
+        setClipboardSuccess(null);
         setEditorMode(mode);
+    };
+
+    const showClipboardSuccess = (action: 'copy' | 'paste') => {
+        if (clipboardSuccessTimeout.current !== null) {
+            window.clearTimeout(clipboardSuccessTimeout.current);
+        }
+        setClipboardSuccess(action);
+        clipboardSuccessTimeout.current = window.setTimeout(() => {
+            setClipboardSuccess(null);
+            clipboardSuccessTimeout.current = null;
+        }, 1800);
     };
 
     const handleRawGeoJsonChange = (value: string): boolean => {
         setRawGeoJson(value);
-        setClipboardFeedback('');
+        setClipboardSuccess(null);
         clearGeometryHistory();
         setActiveDocument((current) => current ? { ...current, dirty: true } : current);
         let parsed: unknown;
@@ -426,7 +444,7 @@ export default function EditPage() {
         }
         try {
             await navigator.clipboard.writeText(rawGeoJson);
-            setClipboardFeedback('Copied.');
+            showClipboardSuccess('copy');
             setError('');
         }
         catch {
@@ -441,7 +459,7 @@ export default function EditPage() {
         try {
             const text = await navigator.clipboard.readText();
             if (handleRawGeoJsonChange(text)) {
-                setClipboardFeedback('Pasted.');
+                showClipboardSuccess('paste');
                 setError('');
             }
         }
@@ -733,9 +751,9 @@ export default function EditPage() {
                                     <div className={styles.rawEditorHeader}>
                                         <h3 className={styles.sectionTitle}>GeoJSON</h3>
                                         <div className={styles.rawEditorActions}>
-                                        <button type='button' className={styles.iconButton} onClick={() => void handleCopyRawGeoJson()} disabled={isBusy} title='Copy raw GeoJSON' aria-label='Copy raw GeoJSON'><Clipboard /></button>
-                                        <button type='button' className={styles.iconButton} onClick={() => void handlePasteRawGeoJson()} disabled={isBusy} title='Paste GeoJSON from clipboard' aria-label='Paste GeoJSON from clipboard'><ClipboardPaste /></button>
-                                        {clipboardFeedback && <span role='status'>{clipboardFeedback}</span>}
+                                        <button type='button' className={`${styles.iconButton} ${clipboardSuccess === 'copy' ? styles.iconButtonSuccess : ''}`} onClick={() => void handleCopyRawGeoJson()} disabled={isBusy} title={clipboardSuccess === 'copy' ? 'Copied raw GeoJSON' : 'Copy raw GeoJSON'} aria-label={clipboardSuccess === 'copy' ? 'Copied raw GeoJSON' : 'Copy raw GeoJSON'}>{clipboardSuccess === 'copy' ? <ClipboardCheck className={styles.clipboardSuccess} aria-hidden='true' /> : <Clipboard />}</button>
+                                        <button type='button' className={`${styles.iconButton} ${clipboardSuccess === 'paste' ? styles.iconButtonSuccess : ''}`} onClick={() => void handlePasteRawGeoJson()} disabled={isBusy} title={clipboardSuccess === 'paste' ? 'Pasted GeoJSON' : 'Paste GeoJSON from clipboard'} aria-label={clipboardSuccess === 'paste' ? 'Pasted GeoJSON' : 'Paste GeoJSON from clipboard'}>{clipboardSuccess === 'paste' ? <ClipboardCheck className={styles.clipboardSuccess} aria-hidden='true' /> : <ClipboardPaste />}</button>
+                                        {clipboardSuccess && <span className={styles.visuallyHidden} role='status'>{clipboardSuccess === 'copy' ? 'Copied.' : 'Pasted.'}</span>}
                                         </div>
                                     </div>
                                     <div className={styles.rawEditorPanel}>

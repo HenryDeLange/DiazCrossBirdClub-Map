@@ -27,14 +27,30 @@ test('promoting a point moves it to the title-first position', () => {
     assert.equal(result.selectedIndex, 0);
 });
 
+test('promoting a point to title removes its links', () => {
+    const title = point('Old title', 'title');
+    const selected = {
+        ...point('New title', 'spot'),
+        properties: { name: 'New title', category: 'spot', linkMap: 'https://example.com/map', linkDocument: 'https://example.com/doc', linkWeb: 'https://example.com' }
+    };
+    const result = updateFeatureProperties([title, line, selected], 2, { ...selected.properties, category: 'title' });
+
+    assert.ok(result);
+    assert.equal(result.features[0].properties.category, 'title');
+    assert.equal('linkMap' in result.features[0].properties, false);
+    assert.equal('linkDocument' in result.features[0].properties, false);
+    assert.equal('linkWeb' in result.features[0].properties, false);
+});
+
 test('demoting a title promotes and moves the replacement title', () => {
     const selected = point('Old title', 'title');
-    const replacement = point('Replacement', 'spot');
+    const replacement = { ...point('Replacement', 'spot'), properties: { name: 'Replacement', category: 'spot', linkWeb: 'https://example.com' } };
     const result = updateFeatureProperties([line, selected, replacement], 1, { ...selected.properties, category: 'spot' });
 
     assert.ok(result);
     assert.equal(result.features[0].properties.name, 'Replacement');
     assert.equal(result.features[0].properties.category, 'title');
+    assert.equal('linkWeb' in result.features[0].properties, false);
     assert.equal(result.features[2].properties.category, 'spot');
     assert.equal(result.features[result.selectedIndex].properties.name, 'Old title');
 });
@@ -49,10 +65,15 @@ test('reordering cannot move the title away from the first feature', () => {
 test('deleting the title promotes a point and preserves selection', () => {
     const title = point('Title', 'title');
     const lineFeature = line;
-    const replacement = point('Replacement', 'spot');
+    const replacement = {
+        ...point('Replacement', 'spot'),
+        properties: { name: 'Replacement', category: 'spot', linkMap: 'https://example.com/map', linkWeb: 'https://example.com' }
+    };
     const result = removeEditorFeature([title, lineFeature, replacement], 0, 2);
 
     assert.ok(result);
+    assert.equal('linkMap' in result.features[0].properties, false);
+    assert.equal('linkWeb' in result.features[0].properties, false);
     assert.equal(result.features[0].properties.name, 'Replacement');
     assert.equal(result.features[0].properties.category, 'title');
     assert.equal(result.features[result.selectedIndex], result.features[0]);

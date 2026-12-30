@@ -46,7 +46,7 @@ export function updateFeatureProperties(
             }
             if (replacementIndex >= 0) {
                 const replacement = updatedFeatures[replacementIndex];
-                const replacementProperties: FeatureProps = { ...replacement.properties, category: 'title' };
+                const replacementProperties: FeatureProps = removeLinks({ ...replacement.properties, category: 'title' });
                 const isCoastal = selected.properties.isCoastal ?? properties.isCoastal ?? replacement.properties.isCoastal;
                 if (isCoastal !== undefined) {
                     replacementProperties.isCoastal = isCoastal;
@@ -59,6 +59,10 @@ export function updateFeatureProperties(
             selectedProperties = { ...properties };
             delete selectedProperties.isCoastal;
         }
+    }
+
+    if (selected.geometry.type === 'Point' && selectedProperties.category === 'title') {
+        selectedProperties = removeLinks(selectedProperties);
     }
 
     const selectedFeature = { ...selected, properties: selectedProperties };
@@ -112,7 +116,7 @@ export function removeEditorFeature(
         }
         if (replacementIndex >= 0) {
             const replacement = remaining[replacementIndex];
-            const replacementProperties: FeatureProps = { ...replacement.properties, category: 'title' };
+            const replacementProperties: FeatureProps = removeLinks({ ...replacement.properties, category: 'title' });
             replacementProperties.isCoastal ??= removed.properties.isCoastal;
             if (replacementProperties.isCoastal === undefined) {
                 delete replacementProperties.isCoastal;
@@ -135,6 +139,14 @@ export function removeEditorFeature(
             ? selectedReplacementIndex
             : movedSelection >= 0 ? movedSelection : Math.max(0, adjustedSelection)
     };
+}
+
+function removeLinks(properties: FeatureProps): FeatureProps {
+    const updated: FeatureProps = { ...properties };
+    delete updated.linkMap;
+    delete updated.linkDocument;
+    delete updated.linkWeb;
+    return updated;
 }
 
 function moveTitleToStart(features: EditorFeature[]): void {
