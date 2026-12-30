@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, Clock3, WavesHorizontal } from 'lucide-react';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type AnimationEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { getLocalCalendarDateParts, getZonedDayInterval } from '../components/dateLocationUtils';
 import { formatCurrentDate } from '../astra/astraUtils';
 import styles from './TidesPage.module.css';
 import type { WeightedTideExtreme } from './tideData';
@@ -230,13 +231,12 @@ export const TideWaveGraphic = memo(function TideWaveGraphic({ extremes, date, n
     }
 
     const summaryExtremes = useMemo(() => {
-        const dayStart = new Date(date);
-        dayStart.setHours(0, 0, 0, 0);
-        const dayEnd = new Date(dayStart);
-        dayEnd.setDate(dayEnd.getDate() + 1);
-        const onSelectedDay = extremes.filter((extreme) => extreme.time >= dayStart && extreme.time < dayEnd);
-        return (onSelectedDay.length > 0 ? onSelectedDay : extremes).slice().sort((first, second) => first.time.getTime() - second.time.getTime());
-    }, [date, extremes]);
+        const { start, end } = getZonedDayInterval(getLocalCalendarDateParts(date), timeZone);
+        return extremes
+            .filter((extreme) => extreme.time >= start && extreme.time < end)
+            .slice()
+            .sort((first, second) => first.time.getTime() - second.time.getTime());
+    }, [date, extremes, timeZone]);
 
     const transitionClass = activeTransition?.direction === 1
         ? styles.tidesWaveChartNext

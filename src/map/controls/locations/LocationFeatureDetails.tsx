@@ -70,12 +70,18 @@ export function LocationFeatureDetails({
                 matchesLocationFeatureQuery(feature, normalizedQuery));
 
             if (group.heading) {
-                if (headingMatches || matchingItems.length > 0) {
+                if (headingMatches) {
                     const headingName = group.heading.properties.name?.trim();
                     if (headingName) {
                         matchedLocationNames.add(headingName);
                     }
                 }
+                matchingItems.forEach(({ feature }) => {
+                    const itemName = feature.properties.name?.trim();
+                    if (itemName) {
+                        matchedLocationNames.add(itemName);
+                    }
+                });
                 return;
             }
 

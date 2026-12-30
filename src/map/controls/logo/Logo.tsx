@@ -17,7 +17,7 @@ export function Logo() {
                     }}
                     type='button'
                 >
-                    <img className={styles.logoImage} alt='DCBC logo' src='/LOGO.jpg' />
+                    <img className={styles.logoImage} alt='DCBC logo' src={`${import.meta.env.BASE_URL}LOGO.jpg`} />
                 </button>
                 <a
                     className={styles.logoText}

@@ -153,7 +153,7 @@ function handleMessage(event: MessageEvent<WorkerProgressMessage | WorkerResultM
 
     activeDenoise = null;
     job.resolve({
-        buffer: createPcmBuffer(message.channels.map((channel) => channel.slice(0)), job.sampleRate),
+        buffer: createPcmBuffer(message.channels, job.sampleRate),
         spectrogram: message.spectrogram
     });
 }

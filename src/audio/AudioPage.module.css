@@ -199,7 +199,7 @@
     overflow: hidden;
     /* Clicking the graphic starts/continues preview from that position. */
     cursor: pointer;
-    touch-action: none;
+    touch-action: pan-y;
     user-select: none;
     -webkit-user-select: none;
 }
@@ -317,6 +317,12 @@
 }
 
 .playbackProgressVisible { opacity: 1; }
+
+.playbackProgress:focus-visible {
+    opacity: 1;
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
 
 .trimHandle {
     position: absolute;
@@ -442,7 +448,7 @@
 /* While a band tool (draw or erase) is armed, presses on the graphic draw
    or cut frequency bands instead of seeking, so the cursor says "draw"
    rather than "move here". */
-.spectrogramBandDrawing { cursor: crosshair; }
+.spectrogramBandDrawing { cursor: crosshair; touch-action: none; }
 
 /* Region outside every drawn keep band. Dimmed while a band tool is armed
    (so a drag reads as "keep this strip, drop the rest") and whenever noise

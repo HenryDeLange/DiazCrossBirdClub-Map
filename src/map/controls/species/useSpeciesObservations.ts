@@ -45,7 +45,9 @@ export function useSpeciesObservations(
 
             fetchINatSpeciesCounts(nextRequest.apiUrl, controller.signal)
                 .then((responseData) => {
-                    setData(responseData);
+                    if (!controller.signal.aborted) {
+                        setData(responseData);
+                    }
                 })
                 .catch((error) => {
                     if (controller.signal.aborted) {

@@ -13,6 +13,7 @@ import type { FeatureProps } from '../map/geojson/types';
 import type { LocationTabName } from '../map/locationUtils';
 import { getGeoJsonFile, getGeoJsonFiles, getGitHubFileUrl, type GitHubGeoJsonFile } from './editGithub';
 import { EditorMap } from './EditorMap';
+import { removeEditorFeature, reorderEditorFeature, updateFeatureProperties } from './editorFeatureOperations';
 import styles from './EditPage.module.css';
 import { FeaturePropertiesEditor } from './FeaturePropertiesEditor';
 import { validateFeatureCollection, type EditorFeature } from './geojsonValidation';
@@ -368,58 +369,16 @@ export default function EditPage() {
     }, []);
 
     const updateProperties = useCallback((properties: FeatureProps) => {
-        setActiveDocument((current) => {
-            if (!current?.features[selectedFeature]) {
-                return current;
-            }
-            const features = [...current.features];
-            const selected = features[selectedFeature];
-            let selectedProperties = properties;
-            if (selected.geometry.type === 'Point' && properties.category !== selected.properties.category) {
-                if (properties.category === 'title') {
-                    let isCoastal = properties.isCoastal;
-                    features.forEach((item, index) => {
-                        if (index !== selectedFeature && item.geometry.type === 'Point' && item.properties.category === 'title') {
-                            if (item.properties.isCoastal !== undefined) {
-                                isCoastal = item.properties.isCoastal;
-                            }
-                            const demotedProperties: FeatureProps = { ...item.properties, category: 'spot' };
-                            delete demotedProperties.isCoastal;
-                            features[index] = { ...item, properties: demotedProperties };
-                        }
-                    });
-                    selectedProperties = { ...properties };
-                    if (isCoastal !== undefined) {
-                        selectedProperties.isCoastal = isCoastal;
-                    }
-                }
-                else if (selected.properties.category === 'title') {
-                    const replacementIndex = features.findIndex((item, index) => index !== selectedFeature && item.geometry.type === 'Point');
-                    if (replacementIndex < 0) {
-                        if (features.length > 1) {
-                            return current;
-                        }
-                    }
-                    else {
-                        const replacement = features[replacementIndex];
-                        const replacementProperties: FeatureProps = { ...replacement.properties, category: 'title' };
-                        const isCoastal = selected.properties.isCoastal ?? properties.isCoastal ?? replacement.properties.isCoastal;
-                        if (isCoastal !== undefined) {
-                            replacementProperties.isCoastal = isCoastal;
-                        }
-                        else {
-                            delete replacementProperties.isCoastal;
-                        }
-                        features[replacementIndex] = { ...replacement, properties: replacementProperties };
-                    }
-                    selectedProperties = { ...properties };
-                    delete selectedProperties.isCoastal;
-                }
-            }
-            features[selectedFeature] = { ...selected, properties: selectedProperties };
-            return { ...current, dirty: true, features };
-        });
-    }, [selectedFeature]);
+        if (!activeDocument) {
+            return;
+        }
+        const result = updateFeatureProperties(activeDocument.features, selectedFeature, properties);
+        if (!result) {
+            return;
+        }
+        setActiveDocument({ ...activeDocument, dirty: true, features: result.features });
+        setSelectedFeature(result.selectedIndex);
+    }, [activeDocument, selectedFeature]);
 
     const handleSetEditorMode = (mode: EditorMode) => {
         if (mode === editorMode) {
@@ -495,37 +454,26 @@ export default function EditPage() {
         if (!activeDocument) {
             return;
         }
-        const nextIndex = index + direction;
-        if (nextIndex < 0 || nextIndex >= activeDocument.features.length) {
+        const result = reorderEditorFeature(activeDocument.features, index, direction);
+        if (!result) {
             return;
         }
-        const features = [...activeDocument.features];
-        [features[index], features[nextIndex]] = [features[nextIndex], features[index]];
         clearGeometryHistory();
-        setActiveDocument({ ...activeDocument, dirty: true, features });
-        setSelectedFeature(nextIndex);
+        setActiveDocument({ ...activeDocument, dirty: true, features: result.features });
+        setSelectedFeature(result.selectedIndex);
     };
 
     const deleteFeature = (index: number) => {
         if (!activeDocument) {
             return;
         }
-        const features = activeDocument.features.filter((_feature, featureIndex) => featureIndex !== index);
-        if (activeDocument.features[index]?.properties.category === 'title') {
-            const replacementIndex = features.findIndex((item) => item.geometry.type === 'Point');
-            if (replacementIndex < 0) {
-                return;
-            }
-            features[replacementIndex] = {
-                ...features[replacementIndex],
-                properties: { ...features[replacementIndex].properties, category: 'title' }
-            };
+        const result = removeEditorFeature(activeDocument.features, index, selectedFeature);
+        if (!result) {
+            return;
         }
         clearGeometryHistory();
-        setActiveDocument({ ...activeDocument, dirty: true, features });
-        setSelectedFeature((selected) => selected === index
-            ? Math.min(index, features.length - 1)
-            : selected > index ? selected - 1 : selected);
+        setActiveDocument({ ...activeDocument, dirty: true, features: result.features });
+        setSelectedFeature(result.selectedIndex);
     };
 
     const handleOpenGitHubEditor = async () => {
@@ -733,8 +681,8 @@ export default function EditPage() {
                                             {item.properties.category === 'title' && <span className={styles.titleTag}>Title</span>}
                                         </button>
                                         <div className={styles.rowActions}>
-                                            <button type='button' className={styles.orderButton} title='Move up' aria-label='Move up' onClick={() => reorderFeature(index, -1)} disabled={index === 0 || isBusy}><ChevronUp /></button>
-                                            <button type='button' className={styles.orderButton} title='Move down' aria-label='Move down' onClick={() => reorderFeature(index, 1)} disabled={index >= activeDocument.features.length - 1 || isBusy}><ChevronDown /></button>
+                                            <button type='button' className={styles.orderButton} title='Move up' aria-label='Move up' onClick={() => reorderFeature(index, -1)} disabled={index === 0 || (index === 1 && activeDocument.features[0]?.properties.category === 'title') || isBusy}><ChevronUp /></button>
+                                            <button type='button' className={styles.orderButton} title='Move down' aria-label='Move down' onClick={() => reorderFeature(index, 1)} disabled={index >= activeDocument.features.length - 1 || item.properties.category === 'title' || isBusy}><ChevronDown /></button>
                                             <button type='button' className={styles.orderButton} title='Remove feature' aria-label='Remove feature' onClick={() => deleteFeature(index)} disabled={isBusy || (item.properties.category === 'title' && pointCount === 1)}><Trash2 /></button>
                                         </div>
                                     </div>

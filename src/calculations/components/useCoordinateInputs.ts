@@ -34,6 +34,7 @@ export function useCoordinateInputs({ dateValue, coordinates, onCoordinatesChang
     const focusedKindRef = useRef<keyof Coordinates | null>(null);
     const dirtyKindsRef = useRef<Set<keyof Coordinates>>(new Set());
     const previousCoordinatesRef = useRef<Coordinates>(coordinates);
+    const hasManuallyEditedCoordinatesRef = useRef(false);
 
     const updateLocationInputs = useCallback((nextCoordinates: Coordinates) => {
         onCoordinatesChange(nextCoordinates);
@@ -67,6 +68,10 @@ export function useCoordinateInputs({ dateValue, coordinates, onCoordinatesChang
 
         requestGeolocation(coordinatePrecision,
             (nextCoordinates) => {
+                if (hasManuallyEditedCoordinatesRef.current || focusedKindRef.current !== null) {
+                    setLocationStatus('idle');
+                    return;
+                }
                 updateLocationInputs(nextCoordinates);
                 setLocationStatus('success');
             },
@@ -110,6 +115,7 @@ export function useCoordinateInputs({ dateValue, coordinates, onCoordinatesChang
             return;
         }
 
+        hasManuallyEditedCoordinatesRef.current = true;
         dirtyKindsRef.current.add(kind);
 
         if (kind === 'latitude') {
@@ -165,6 +171,7 @@ export function useCoordinateInputs({ dateValue, coordinates, onCoordinatesChang
     }, [coordinates, coordinatePrecision, latitudeInput, longitudeInput, onCoordinatesChange]);
 
     const requestCurrentLocation = useCallback(() => {
+        hasManuallyEditedCoordinatesRef.current = false;
         setLocationStatus('loading');
         requestGeolocation(coordinatePrecision,
             (nextCoordinates) => {

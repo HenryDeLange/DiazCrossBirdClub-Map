@@ -325,11 +325,13 @@ export default defineConfig(({ mode }) => {
                         },
                         {
                             name: 'edit',
-                            test: /src[\\/]edit[\\/]/
+                            test: /src[\\/]edit[\\/]/,
+                            includeDependenciesRecursively: false
                         },
                         {
                             name: 'audio',
-                            test: /src[\\/]audio[\\/]/
+                            test: /src[\\/]audio[\\/]/,
+                            includeDependenciesRecursively: false
                         }
                     ]
                 }

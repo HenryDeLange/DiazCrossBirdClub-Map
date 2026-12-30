@@ -103,6 +103,14 @@ export function getCurrentTideStatus(predictions: TidePrediction[], extremes: We
         return null;
     }
 
+    const selectedParts = getLocalCalendarDateParts(selectedDate);
+    const currentParts = getZonedCalendarDateParts(now, timeZone);
+    if (selectedParts.year !== currentParts.year
+        || selectedParts.month !== currentParts.month
+        || selectedParts.day !== currentParts.day) {
+        return null;
+    }
+
     // Anchor on `now` so the calendar date is derived in the station
     // timezone (the day containing the current station-local time).
     const minutesOfDay = getMinutesOfDayInTimeZone(now, timeZone);

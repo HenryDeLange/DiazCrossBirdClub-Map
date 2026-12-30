@@ -46,11 +46,16 @@ export const LocationFeatureGroup = memo(function LocationFeatureGroup({
         ? `${formatKilometerDistance(getKilometerDistance(userLocation.latitude, userLocation.longitude, headingCoordinates[1], headingCoordinates[0]))} from you`
         : null;
     const itemsId = `location-group-items-${groupKey}`;
-    const pendingInatRef = useRef<(() => void) | null>(null);
+    const pendingInatMoveRef = useRef<(() => void) | null>(null);
+    const pendingInatFrameRef = useRef<number | null>(null);
 
     const cancelPendingInat = useCallback(() => {
-        pendingInatRef.current?.();
-        pendingInatRef.current = null;
+        pendingInatMoveRef.current?.();
+        pendingInatMoveRef.current = null;
+        if (pendingInatFrameRef.current !== null) {
+            cancelAnimationFrame(pendingInatFrameRef.current);
+            pendingInatFrameRef.current = null;
+        }
     }, []);
 
     useEffect(() => () => cancelPendingInat(), [cancelPendingInat]);
@@ -67,7 +72,10 @@ export const LocationFeatureGroup = memo(function LocationFeatureGroup({
 
         cancelPendingInat();
         const open = () => {
-            requestAnimationFrame(() => onOpenInat(name, tab));
+            pendingInatFrameRef.current = requestAnimationFrame(() => {
+                pendingInatFrameRef.current = null;
+                onOpenInat(name, tab);
+            });
         };
 
         if (!needsLocationGroupMove(map, heading, group.items)) {
@@ -76,11 +84,11 @@ export const LocationFeatureGroup = memo(function LocationFeatureGroup({
         }
 
         const onMoveEnd = () => {
-            pendingInatRef.current = null;
+            pendingInatMoveRef.current = null;
             open();
         };
         map.once('moveend', onMoveEnd);
-        pendingInatRef.current = () => {
+        pendingInatMoveRef.current = () => {
             map.off('moveend', onMoveEnd);
         };
         focusLocationGroup(map, heading, group.items);

@@ -68,6 +68,8 @@ const invalidCases = [
     ['non-string link', collection(spot({ linkWeb: 42 })), /linkWeb must be non-empty text/],
     ['empty linkMap', collection(spot({ linkMap: '' })), /linkMap must be non-empty text/],
     ['whitespace linkDocument', collection(spot({ linkDocument: '  ' })), /linkDocument must be non-empty text/],
+    ['javascript link', collection(spot({ linkWeb: 'javascript:alert(1)' })), /linkWeb must use an http or https URL/],
+    ['relative link', collection(spot({ linkMap: '/location' })), /linkMap must use an http or https URL/],
     ['negative stroke-width', collection(line({ 'stroke-width': -1 })), /stroke-width must be a non-negative number/],
     ['opacity above one', collection(line({ 'stroke-opacity': 2 })), /non-negative number/],
     ['visibility on a line', collection(line({ visibility: true })), /visibility must be a boolean on a polygon/],

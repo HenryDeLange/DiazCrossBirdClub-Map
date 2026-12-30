@@ -86,7 +86,7 @@ export default function AudioPage() {
             </header>
 
             <section className={styles.content}>
-                <div className={styles.card} aria-live='polite'>
+                <div className={styles.card}>
                     {recorder.error && <p className={styles.error} role='alert'>{recorder.error}</p>}
 
                     {recorder.status === 'ready' && recording ? (

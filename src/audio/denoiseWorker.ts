@@ -76,14 +76,14 @@ self.onmessage = async (event: MessageEvent<DenoiseWorkerRequest | ClipWorkerReq
             progress
         });
     };
-    const inputs = request.channels.map((channel) => channel.slice(0));
+    const inputs = request.channels;
     const denoised = bandRejectFilterChannels(inputs, request.sampleRate, request.blockedBands, request.intensity, postProgress);
     clampChannelsToUnit(denoised);
 
-    (self as unknown as { postMessage: (value: DenoiseWorkerResponse) => void }).postMessage({
+    (self as unknown as { postMessage: (value: DenoiseWorkerResponse, transfer?: Transferable[]) => void }).postMessage({
         type: 'result',
         requestId: request.requestId,
         channels: denoised,
         spectrogram: computeSpectrogramChannels(denoised[0], request.sampleRate, request.spectrogramColumns)
-    });
+    }, denoised.map((channel) => channel.buffer));
 };

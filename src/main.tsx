@@ -3,10 +3,12 @@ import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
 import './main.css'
 import { registerPwaServiceWorker } from './pwa/pwaUpdate'
+import { initializePwaInstallPrompt } from './pwa/usePwaInstall'
 import { applyThemePreference, getStoredThemePreference } from './theme/theme'
 
 applyThemePreference(getStoredThemePreference())
 registerPwaServiceWorker()
+initializePwaInstallPrompt()
 enableTouchPressFeedback()
 
 createRoot(document.getElementById('root')!).render(

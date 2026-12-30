@@ -18,14 +18,13 @@ export type CacheBucketInfo = {
 export type AppStorageInfo = {
     cacheBuckets: CacheBucketInfo[];
     localStorage: StorageInfo;
+    estimatedBytes: number | null;
 }
 
 export type AppStorageClearResult = {
     deletedCacheCount: number;
     clearedLocalStorageEntries: number;
 }
-
-const cacheEntryInspectionConcurrency = 8;
 
 export async function getAppStorageInfo(): Promise<AppStorageInfo> {
     if (typeof window === 'undefined') {
@@ -36,7 +35,10 @@ export async function getAppStorageInfo(): Promise<AppStorageInfo> {
 
     return {
         cacheBuckets,
-        localStorage: getStorageInfo(window.localStorage)
+        localStorage: getStorageInfo(window.localStorage),
+        estimatedBytes: typeof navigator.storage?.estimate === 'function'
+            ? (await navigator.storage.estimate()).usage ?? null
+            : null
     };
 }
 
@@ -58,14 +60,12 @@ export async function clearAppCaches(): Promise<AppStorageClearResult> {
 async function getCacheBucketInfo(name: string): Promise<CacheBucketInfo> {
     const cache = await window.caches.open(name);
     const requests = await cache.keys();
-    const entryBytes = await mapWithConcurrency(requests, (request) => getCacheEntryBytes(cache, request), cacheEntryInspectionConcurrency);
-    const bytes = entryBytes.reduce<number>((total, entryBytes) => total + (entryBytes ?? 0), 0);
 
     return {
         name,
         entries: requests.length,
-        bytes,
-        unknownEntries: entryBytes.filter((value) => value === null).length
+        bytes: 0,
+        unknownEntries: requests.length
     };
 }
 
@@ -76,54 +76,6 @@ async function getCacheBuckets(): Promise<CacheBucketInfo[]> {
 
     const cacheNames = (await window.caches.keys()).sort();
     return Promise.all(cacheNames.map(getCacheBucketInfo));
-}
-
-async function getCacheEntryBytes(cache: Cache, request: Request): Promise<number | null> {
-    try {
-        const response = await cache.match(request);
-        return response ? getResponseBytes(response) : null;
-    }
-    catch {
-        return null;
-    }
-}
-
-async function mapWithConcurrency<T, R>(items: readonly T[], mapper: (item: T) => Promise<R>, concurrency: number): Promise<R[]> {
-    const results = new Array<R>(items.length);
-    let nextIndex = 0;
-
-    async function processItems() {
-        while (nextIndex < items.length) {
-            const currentIndex = nextIndex;
-            nextIndex += 1;
-            results[currentIndex] = await mapper(items[currentIndex]);
-        }
-    }
-
-    const workerCount = Math.min(concurrency, items.length);
-    await Promise.all(Array.from({ length: workerCount }, processItems));
-    return results;
-}
-
-async function getResponseBytes(response: Response): Promise<number | null> {
-    const contentLength = response.headers.get('content-length');
-    if (contentLength !== null) {
-        const bytes = Number(contentLength);
-        if (Number.isInteger(bytes) && bytes >= 0) {
-            return bytes;
-        }
-    }
-
-    if (response.type === 'opaque') {
-        return null;
-    }
-
-    try {
-        return (await response.clone().arrayBuffer()).byteLength;
-    }
-    catch {
-        return null;
-    }
 }
 
 function getStorageInfo(storage: Storage): StorageInfo {

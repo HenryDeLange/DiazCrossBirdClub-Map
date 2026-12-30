@@ -12,41 +12,37 @@ type PwaInstallState = {
 }
 
 let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
+let isCaptureInitialized = false;
+const installStateListeners = new Set<() => void>();
+
+export function initializePwaInstallPrompt(): void {
+    if (isCaptureInitialized || typeof window === 'undefined') {
+        return;
+    }
+    isCaptureInitialized = true;
+    window.addEventListener('beforeinstallprompt', captureBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+}
 
 export function usePwaInstall(): PwaInstallState {
-    const [canInstall, setCanInstall] = useState(false);
-    const [isInstalled, setIsInstalled] = useState(false);
+    const [canInstall, setCanInstall] = useState(() => deferredInstallPrompt !== null);
+    const [isInstalled, setIsInstalled] = useState(isAppInstalled);
     const isMountedRef = useRef(false);
     const isPromptingRef = useRef(false);
 
     useEffect(() => {
+        initializePwaInstallPrompt();
         isMountedRef.current = true;
-        const updateInstalledState = () => {
+        const updateState = () => {
+            setCanInstall(deferredInstallPrompt !== null);
             setIsInstalled(isAppInstalled());
         };
-
-        const handleBeforeInstallPrompt = (event: Event) => {
-            event.preventDefault();
-            const installEvent = event as BeforeInstallPromptEvent;
-            deferredInstallPrompt = installEvent;
-            if (!isAppInstalled()) {
-                setCanInstall(true);
-            }
-        };
-        const handleAppInstalled = () => {
-            deferredInstallPrompt = null;
-            setCanInstall(false);
-            setIsInstalled(true);
-        };
-
-        updateInstalledState();
-        window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-        window.addEventListener('appinstalled', handleAppInstalled);
+        installStateListeners.add(updateState);
+        updateState();
 
         return () => {
             isMountedRef.current = false;
-            window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-            window.removeEventListener('appinstalled', handleAppInstalled);
+            installStateListeners.delete(updateState);
         };
     }, []);
 
@@ -90,4 +86,17 @@ function isAppInstalled(): boolean {
     return window.matchMedia('(display-mode: standalone)').matches
         || standaloneNavigator.standalone === true
         || document.referrer.startsWith('android-app://');
+}
+
+function captureBeforeInstallPrompt(event: Event): void {
+    event.preventDefault();
+    deferredInstallPrompt = event as BeforeInstallPromptEvent;
+    if (!isAppInstalled()) {
+        installStateListeners.forEach((listener) => listener());
+    }
+}
+
+function handleAppInstalled(): void {
+    deferredInstallPrompt = null;
+    installStateListeners.forEach((listener) => listener());
 }

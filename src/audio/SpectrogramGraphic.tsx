@@ -1,6 +1,7 @@
 import { AudioLines, AudioLinesOff, AudioLinesX, Loader, SkipBack, SkipForward, SquareCheckBig, SquareMinus, SquarePlus } from 'lucide-react';
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { useTheme } from '../theme/useTheme';
+import { spectrogramFrequencyBounds } from './audioProcessing';
 import styles from './AudioPage.module.css';
 import type { ClipView, DenoiseIntensity, FrequencyAxis, KeepBand, Recording, TrimHandleName } from './audioTypes';
 import { denoiseIntensityLabel, denoiseIntensitySteps, formatTimestamp, keyboardLargeNudgeSeconds, keyboardNudgeSeconds, minClipSeconds, splitTimestamp } from './audioUtils';
@@ -684,8 +685,9 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
             return;
         }
 
-        const lowHz = Number(bandLowKhz) * 1000;
-        const highHz = Number(bandHighKhz) * 1000;
+        const { minHz, maxHz } = spectrogramFrequencyBounds(recording.buffer.sampleRate);
+        const lowHz = Math.max(minHz, Math.min(maxHz, Number(bandLowKhz) * 1000));
+        const highHz = Math.max(minHz, Math.min(maxHz, Number(bandHighKhz) * 1000));
 
         if (!Number.isFinite(lowHz) || !Number.isFinite(highHz) || highHz <= lowHz) {
             return;
@@ -696,7 +698,7 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
         } else {
             onRemoveBandRange(lowHz, highHz);
         }
-    }, [activeBandTool, bandHighKhz, bandLowKhz, denoisingBusy, onKeepBandAdd, onRemoveBandRange]);
+    }, [activeBandTool, bandHighKhz, bandLowKhz, denoisingBusy, onKeepBandAdd, onRemoveBandRange, recording.buffer.sampleRate]);
 
     // One toggle per tool: arming one disarms the other, so the graphic is
     // never in two band modes at once and the drafts never leak between them.
@@ -798,7 +800,8 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                                 <input
                                     type='number'
                                     inputMode='decimal'
-                                    min={0}
+                                    min={spectrogramFrequencyBounds(recording.buffer.sampleRate).minHz / 1000}
+                                    max={spectrogramFrequencyBounds(recording.buffer.sampleRate).maxHz / 1000}
                                     step='0.5'
                                     value={bandLowKhz}
                                     disabled={denoisingBusy}
@@ -810,7 +813,8 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                                 <input
                                     type='number'
                                     inputMode='decimal'
-                                    min={0}
+                                    min={spectrogramFrequencyBounds(recording.buffer.sampleRate).minHz / 1000}
+                                    max={spectrogramFrequencyBounds(recording.buffer.sampleRate).maxHz / 1000}
                                     step='0.5'
                                     value={bandHighKhz}
                                     disabled={denoisingBusy}
@@ -829,15 +833,9 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                 <div
                     ref={graphicRef}
                     className={`${styles.spectrogram} ${activeBandTool ? styles.spectrogramBandDrawing : ''}`}
-                    role='slider'
-                    tabIndex={0}
-                    aria-label='Seek within clip (arrow keys)'
-                    aria-valuemin={trimStart}
-                    aria-valuemax={trimEnd}
-                    aria-valuenow={effectiveSeekPosition}
-                    aria-valuetext={formatTimestamp(effectiveSeekPosition)}
+                    role='group'
+                    aria-label='Clip spectrogram with separate seek and trim controls'
                     onClick={handleSpectrogramClick}
-                    onKeyDown={handleGraphicKeyDown}
                     onPointerDown={handleBandPointerDown}
                 >
                     <canvas
@@ -847,7 +845,18 @@ export const SpectrogramGraphic = memo(function SpectrogramGraphic({
                     />
                     <div data-trim-mask className={styles.trimMask} style={{ left: 0, width: `${startPercent}%` }} aria-hidden='true' />
                     <div data-trim-mask className={styles.trimMask} style={{ left: `${endPercent}%`, width: `${Math.max(0, 100 - endPercent)}%` }} aria-hidden='true' />
-                    <div ref={playbackProgressRef} className={`${styles.playbackProgress} ${isPlaying ? styles.playbackProgressVisible : ''}`} aria-hidden='true' />
+                    <div
+                        ref={playbackProgressRef}
+                        className={`${styles.playbackProgress} ${isPlaying ? styles.playbackProgressVisible : ''}`}
+                        role='slider'
+                        tabIndex={0}
+                        aria-label='Seek within clip (arrow keys)'
+                        aria-valuemin={trimStart}
+                        aria-valuemax={trimEnd}
+                        aria-valuenow={effectiveSeekPosition}
+                        aria-valuetext={formatTimestamp(effectiveSeekPosition)}
+                        onKeyDown={handleGraphicKeyDown}
+                    />
                     {/* Clip length between the two crop-line badges. The wrap
                         arrangement is recomputed from the measured labels on
                         every render (see pickCropLabelPlacement), so the pill
