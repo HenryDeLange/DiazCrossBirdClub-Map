@@ -7,13 +7,7 @@
                 "name": "Alexandria",
                 "category": "title"
             },
-            "geometry": {
-                "type": "Point",
-                "coordinates": [
-                    26.367526259534856,
-                    -33.6989688313117
-                ]
-            }
+            "geometry": null
         },
         {
             "type": "Feature",

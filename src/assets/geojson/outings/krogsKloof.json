@@ -122,7 +122,7 @@
       "type": "Feature",
       "properties": {
         "name": "Krog's Kloof - Access Road",
-        "description": "Turn right onto the road from the R72 and meet at BKB and in Alexandria and turn right onto the road. the entrnce is about halfway down the road.",
+        "description": "Turn right onto the road from the R72 and meet at BKB and in Alexandria and turn right onto the road. the entrance is about halfway down the road.",
         "road": "access"
       },
       "geometry": {

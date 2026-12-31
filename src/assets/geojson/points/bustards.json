@@ -5,7 +5,7 @@
             "type": "Feature",
             "properties": {
                 "name": "Bustards",
-                "description": "Good spot for seeing Denham's Bustard (Stanley's Bustard), although they are frequently seen all along the Golder Mile. This is a know breeding spot (with 20+ birds gathering, and nests with chicks being observed).",
+                "description": "Good spot for seeing Denham's Bustard (Stanley's Bustard). Also often seen all along the Golder Mile. This is a know breeding spot (with 20+ birds gathering, and nests with chicks being observed).",
                 "category": "spot"
             },
             "geometry": {

@@ -5,7 +5,7 @@
             "type": "Feature",
             "properties": {
                 "name": "Eco Estate Bird Hide",
-                "description": "The Kenton Eco Estate Bird Hide.",
+                "description": "The Kenton Eco Estate bird hide built and maintained by the DCBC.",
                 "category": "spot"
             },
             "geometry": {

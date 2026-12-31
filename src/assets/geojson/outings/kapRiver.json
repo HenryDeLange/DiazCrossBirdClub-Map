@@ -259,8 +259,23 @@
     {
       "type": "Feature",
       "properties": {
+        "name": "Kap River - Bridge",
+        "category": "spot",
+        "description": "The bridge is a good spot to look for birds, especially Hamerkop (with the nearby nest) and Kingfishers."
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.092325,
+          -33.478651
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "name": "Kap River - Main Fishing Spot",
-        "description": "The main and most accessible fishing spot.",
+        "description": "The main and most accessible fishing spot and a good place to stop for birding.",
         "category": "spot"
       },
       "geometry": {
@@ -286,8 +301,12 @@
             -33.4762576
           ],
           [
-            27.0922909,
-            -33.4763173
+            27.092226147651676,
+            -33.47623190324514
+          ],
+          [
+            27.09204107522965,
+            -33.47635277961174
           ],
           [
             27.0920692,
@@ -407,8 +426,8 @@
     {
       "type": "Feature",
       "properties": {
-        "name": "kap River - Potential Walk ?",
-        "description": "A potentially nice walk?",
+        "name": "Kap River - Slope Trail",
+        "description": "A trail that leads down a steep slope towards the Kap river.",
         "road": "birding"
       },
       "geometry": {
