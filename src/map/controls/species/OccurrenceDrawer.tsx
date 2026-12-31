@@ -2,6 +2,7 @@ import { ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, Clock3, Copyright, 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { MapDrawer } from '../../components/MapDrawer';
 import drawerStyles from '../../components/MapDrawer.module.css';
+import { safeGetItem, safeSetItem } from '../../safeStorage';
 import type { SelectedOccurrenceScope } from '../../layers/SpeciesOccurrenceLayer';
 import { addGbifOccurrenceFilters, getGbifDatasetLabel, isEligibleGbifOccurrence } from './gbifOccurrenceFilters';
 import { parseOccurrenceAudios, parseOccurrenceImages, parseOccurrenceMedia, type GbifOccurrence } from './gbifOccurrenceImages';
@@ -74,17 +75,11 @@ const minimumSingleSwipeDistance = 56;
 const singleSwipeTransitionDuration = 180;
 
 function getStoredPhotosOnly(): boolean {
-    if (typeof window === 'undefined') {
-        return false;
-    }
-    return window.localStorage.getItem(observationPhotosOnlyStorageKey) === 'true';
+    return safeGetItem(observationPhotosOnlyStorageKey) === 'true';
 }
 
 function getStoredAudioOnly(): boolean {
-    if (typeof window === 'undefined') {
-        return false;
-    }
-    return window.localStorage.getItem(observationAudioOnlyStorageKey) === 'true';
+    return safeGetItem(observationAudioOnlyStorageKey) === 'true';
 }
 
 function getOccurrenceScopeDescription(scope: SelectedOccurrenceScope): string {
@@ -137,11 +132,11 @@ export function OccurrenceDrawer({ scope, species, source, isOpen, onClose, onBa
     const [isSingleSwipeSettling, setIsSingleSwipeSettling] = useState(false);
 
     useEffect(() => {
-        window.localStorage.setItem(observationPhotosOnlyStorageKey, String(photosOnly));
+        safeSetItem(observationPhotosOnlyStorageKey, String(photosOnly));
     }, [photosOnly]);
 
     useEffect(() => {
-        window.localStorage.setItem(observationAudioOnlyStorageKey, String(audioOnly));
+        safeSetItem(observationAudioOnlyStorageKey, String(audioOnly));
     }, [audioOnly]);
 
     const searchGeometry = scope.kind === 'hex'

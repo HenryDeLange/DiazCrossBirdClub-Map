@@ -32,10 +32,11 @@ export async function getAppStorageInfo(): Promise<AppStorageInfo> {
     }
 
     const cacheBuckets = await getCacheBuckets();
+    const localStorage = getLocalStorage();
 
     return {
         cacheBuckets,
-        localStorage: getStorageInfo(window.localStorage),
+        localStorage: localStorage ? getStorageInfo(localStorage) : { entries: [], bytes: 0 },
         estimatedBytes: typeof navigator.storage?.estimate === 'function'
             ? (await navigator.storage.estimate()).usage ?? null
             : null
@@ -49,7 +50,8 @@ export async function clearAppCaches(): Promise<AppStorageClearResult> {
 
     const cacheNames = 'caches' in window ? await window.caches.keys() : [];
     const deletionResults = await Promise.all(cacheNames.map((cacheName) => window.caches.delete(cacheName)));
-    const clearedLocalStorageEntries = clearStorage(window.localStorage);
+    const localStorage = getLocalStorage();
+    const clearedLocalStorageEntries = localStorage ? clearStorage(localStorage) : 0;
 
     return {
         deletedCacheCount: deletionResults.filter(Boolean).length,
@@ -76,6 +78,15 @@ async function getCacheBuckets(): Promise<CacheBucketInfo[]> {
 
     const cacheNames = (await window.caches.keys()).sort();
     return Promise.all(cacheNames.map(getCacheBucketInfo));
+}
+
+function getLocalStorage(): Storage | null {
+    try {
+        return window.localStorage;
+    }
+    catch {
+        return null;
+    }
 }
 
 function getStorageInfo(storage: Storage): StorageInfo {
