@@ -151,14 +151,6 @@
     margin-top: 0.5rem;
 }
 
-.astra-time-zone-note {
-    grid-column: 1 / -1;
-    margin: 0;
-    color: var(--astra-muted);
-    font-size: 0.8rem;
-    text-align: right;
-}
-
 .astra-message {
     display: grid;
     grid-column: 1 / -1;

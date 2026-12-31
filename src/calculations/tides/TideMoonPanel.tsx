@@ -17,17 +17,17 @@ export const TideMoonPanel = memo(function TideMoonPanel({ date, coordinates }: 
         <section className={`${styles.tidesCurrentPanel} ${styles.tidesMoonPanel}`} aria-label='Moon phase and distance'>
             <div className={styles.tidesMoonPhaseGroup}>
                 <Moon className={styles.tidesMoonIcon} aria-hidden='true' />
-                <div className={styles.tidesMoonMetric}>
-                    <span>Moon phase</span>
+                <div className={`${styles.tidesMoonMetric} ${styles.tidesMoonMetricLeft}`}>
+                    <span><span className={`${styles.tidesMoonLabelFull} ${styles.tidesMoonPhaseLabelFull}`}>Moon phase</span><span className={`${styles.tidesMoonLabelShort} ${styles.tidesMoonPhaseLabelShort}`}>Phase</span></span>
                     <strong>{getMoonPhaseName(illumination.phase)}</strong>
                 </div>
             </div>
-            <div className={`${styles.tidesMoonMetric} ${styles.tidesMoonMetricCentered}`}>
+            <div className={styles.tidesMoonMetric}>
                 <span>Illumination</span>
                 <strong>{Math.round(illumination.fraction * 100)}%</strong>
             </div>
             <div className={`${styles.tidesMoonMetric} ${styles.tidesMoonMetricRight}`}>
-                <span>Moon distance</span>
+                <span><span className={`${styles.tidesMoonLabelFull} ${styles.tidesMoonDistanceLabelFull}`}>Moon distance</span><span className={`${styles.tidesMoonLabelShort} ${styles.tidesMoonDistanceLabelShort}`}>Distance</span></span>
                 <strong>{Math.round(moonPosition.distance).toLocaleString('en-US').replaceAll(',', ' ')} km</strong>
             </div>
         </section>

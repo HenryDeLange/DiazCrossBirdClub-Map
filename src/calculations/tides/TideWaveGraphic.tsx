@@ -85,8 +85,14 @@ export const TideWaveGraphic = memo(function TideWaveGraphic({ extremes, date, n
             return;
         }
 
-        const outgoing = previous;
-        const incoming = createWaveChartFrame(chartFrame.sourceExtremes, chartFrame.date, chartFrame.sourceExtremes, previous.scaleExtremes);
+        // Scale both frames from the union of the two days' extremes so
+        // neither day's points map outside the chart's padded range. Scaling
+        // the incoming frame from the previous day alone lets later days
+        // drift out of range on repeated prev/next navigation, which made
+        // the area fill break (unfilled below the line, filled above it).
+        const transitionScaleExtremes = [...previous.sourceExtremes, ...chartFrame.sourceExtremes];
+        const outgoing = createWaveChartFrame(previous.sourceExtremes, previous.date, previous.sourceExtremes, transitionScaleExtremes);
+        const incoming = createWaveChartFrame(chartFrame.sourceExtremes, chartFrame.date, chartFrame.sourceExtremes, transitionScaleExtremes);
         previousFrame.current = incoming;
         setDisplayFrame(incoming);
         setChartTransition({ dateKey: chartKey, direction, outgoing, incoming });

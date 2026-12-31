@@ -306,18 +306,45 @@
 
 .tides-moon-metric {
     display: grid;
+    align-content: center;
+    justify-items: center;
     gap: 0.15rem;
     min-width: 0;
+    text-align: center;
 }
 
-.tides-moon-metric-centered {
-    justify-items: center;
-    text-align: center;
+.tides-moon-metric-left {
+    justify-items: start;
+    text-align: left;
 }
 
 .tides-moon-metric-right {
     justify-items: end;
     text-align: right;
+}
+
+.tides-moon-label-short {
+    display: none;
+}
+
+@media (max-width: 720px) {
+    .tides-moon-distance-label-full {
+        display: none;
+    }
+
+    .tides-moon-distance-label-short {
+        display: inline;
+    }
+}
+
+@media (max-width: 480px) {
+    .tides-moon-phase-label-full {
+        display: none;
+    }
+
+    .tides-moon-phase-label-short {
+        display: inline;
+    }
 }
 
 .tides-wave-navigation {

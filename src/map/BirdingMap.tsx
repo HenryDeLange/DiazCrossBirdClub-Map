@@ -671,6 +671,7 @@ export default function BirdingMap() {
             className={`main-map ${styles.map}`}
             style={{ height: mapHeight }}
         >
+            <MapSizeSync />
             <UserLocationProvider>
             <DrawerInteractionLock isOpen={openDrawer !== null} />
             <Logo />
@@ -890,6 +891,35 @@ function getViewportHeight(): number {
     const layoutHeight = Math.round(document.documentElement.clientHeight);
     const visualViewportHeight = Math.round(window.visualViewport?.height ?? 0);
     return Math.max(layoutHeight, visualViewportHeight, 1);
+}
+
+function MapSizeSync() {
+    const map = useMap();
+
+    useEffect(() => {
+        const invalidateSize = () => map.invalidateSize({ pan: false, animate: false });
+        // The container height is driven by React state (mapHeight), which
+        // changes via visualViewport/pageshow without a window resize, so
+        // Leaflet's own resize handling never runs and its internal size
+        // goes stale, leaving the bottom of the map unrendered.
+        const observer = new ResizeObserver(invalidateSize);
+        observer.observe(map.getContainer());
+        // Returning via the device back button can restore this page from
+        // the back/forward cache, where React effects do not re-run; the
+        // ResizeObserver also stays registered on the restored page.
+        const handlePageShow = (event: PageTransitionEvent) => {
+            if (event.persisted) {
+                requestAnimationFrame(invalidateSize);
+            }
+        };
+        window.addEventListener('pageshow', handlePageShow);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener('pageshow', handlePageShow);
+        };
+    }, [map]);
+
+    return null;
 }
 
 function DrawerInteractionLock({ isOpen }: Readonly<{ isOpen: boolean }>) {

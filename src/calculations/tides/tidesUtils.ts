@@ -103,21 +103,19 @@ export function getCurrentTideStatus(predictions: TidePrediction[], extremes: We
         return null;
     }
 
-    const selectedParts = getLocalCalendarDateParts(selectedDate);
-    const currentParts = getZonedCalendarDateParts(now, timeZone);
-    if (selectedParts.year !== currentParts.year
-        || selectedParts.month !== currentParts.month
-        || selectedParts.day !== currentParts.day) {
-        return null;
-    }
-
-    // Anchor on `now` so the calendar date is derived in the station
-    // timezone (the day containing the current station-local time).
+    // Anchor on the selected date at the time shown by the chart's time
+    // line (`now`'s station-local minutes of day), so the panel always
+    // reflects the active date, not only when it is today.
     const minutesOfDay = getMinutesOfDayInTimeZone(now, timeZone);
-    const statusTime = getDateAtTimeInTimeZone(now, timeZone, Math.floor(minutesOfDay / 60), minutesOfDay % 60);
-    statusTime.setSeconds(now.getSeconds(), now.getMilliseconds());
+    const statusTime = getZonedDateTimeForSelectedDate(selectedDate, timeZone, Math.floor(minutesOfDay / 60), minutesOfDay % 60);
     const currentLevel = getWeightedTideLevel(predictions, statusTime);
-    const futureExtremes = extremes.filter((extreme) => extreme.time.getTime() > statusTime.getTime());
+    // Compare at whole-minute granularity: the status time is truncated to
+    // whole minutes while weighted extreme times carry sub-minute precision,
+    // so a strict timestamp comparison would keep reporting the tide just
+    // landed on as the next one.
+    const selectedOrdinal = calendarDateOrdinal(getLocalCalendarDateParts(selectedDate));
+    const statusMinutes = Math.floor(wallMinutesFromSelectedDate(statusTime, timeZone, selectedOrdinal));
+    const futureExtremes = extremes.filter((extreme) => Math.floor(wallMinutesFromSelectedDate(extreme.time, timeZone, selectedOrdinal)) > statusMinutes);
     const nextExtreme = futureExtremes[0];
     const followingTide = futureExtremes[1] ?? null;
     if (!currentLevel || !nextExtreme) {
@@ -188,16 +186,6 @@ export function getMinutesOfDayInTimeZone(value: Date, timeZone: string): number
     const hours = Number(timeParts.find((part) => part.type === 'hour')?.value ?? 0);
     const minutes = Number(timeParts.find((part) => part.type === 'minute')?.value ?? 0);
     return hours * 60 + minutes;
-}
-
-/**
- * Returns `hours:minutes` on the calendar date that `date` falls on in
- * `timeZone` (not the browser-local date). DST policy: ambiguous wall
- * times resolve to their earlier occurrence, and nonexistent wall times
- * (DST gaps) are shifted forward by the gap length.
- */
-export function getDateAtTimeInTimeZone(date: Date, timeZone: string, hours: number, minutes: number): Date {
-    return getZonedDateTime(getZonedCalendarDateParts(date, timeZone), hours, minutes, 0, timeZone);
 }
 
 export function getZonedDateTimeForSelectedDate(date: Date, timeZone: string, hours: number, minutes: number): Date {
