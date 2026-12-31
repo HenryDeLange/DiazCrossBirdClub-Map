@@ -5,6 +5,7 @@ import { copyFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { visualizer } from 'rollup-plugin-visualizer';
 import { defineConfig, type PluginOption } from 'vite';
+import { compression } from 'vite-plugin-compression2';
 import { VitePWA } from 'vite-plugin-pwa';
 import svgr from 'vite-plugin-svgr';
 import packageJson from './package.json' with { type: 'json' };
@@ -65,8 +66,6 @@ export default defineConfig(({ mode }) => {
         ...(process.env.ANALYZE === 'true'
             ? [visualizer({ filename: 'stats.html', open: false })]
             : []),
-        // No .br sidecars: verified 2026-12-30 that GitHub Pages serves them as
-        // application/octet-stream without Content-Encoding, so browsers never use them.
         VitePWA({
             devOptions: {
                 enabled: true
@@ -290,6 +289,15 @@ export default defineConfig(({ mode }) => {
                     ]
                 }
             }
+        }),
+        // Precompressed .br/.gz sidecars for hosts that negotiate static encoding.
+        // GitHub Pages gzips on the fly via its CDN today, so these mainly hedge
+        // against hosting changes and help any statically-served mirror.
+        compression({
+            algorithms: ['brotliCompress', 'gzip'],
+            include: /\.(?:js|mjs|css|html|json|txt|webmanifest)$/i,
+            threshold: 1024,
+            skipIfLargerOrEqual: true
         })
     ],
     build: {
