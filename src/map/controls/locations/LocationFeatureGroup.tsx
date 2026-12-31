@@ -46,6 +46,7 @@ export const LocationFeatureGroup = memo(function LocationFeatureGroup({
         ? `${formatKilometerDistance(getKilometerDistance(userLocation.latitude, userLocation.longitude, headingCoordinates[1], headingCoordinates[0]))} from you`
         : null;
     const itemsId = `location-group-items-${groupKey}`;
+    const isSinglePointGroup = heading?.geometry.type === 'Point' && group.items.length === 0;
 
     return (
         <div className={styles.group}>
@@ -87,20 +88,22 @@ export const LocationFeatureGroup = memo(function LocationFeatureGroup({
                             >
                                 <Share2 className={styles.cardNavIcon} />
                             </button>
-                            <button
-                                type='button'
-                                className={styles.cardNav}
-                                onClick={() => {
-                                    onLocationSelected(headingName);
-                                    focusLocationGroup(map, heading, group.items);
-                                    onOpenInat(headingName, tab);
-                                }}
-                                aria-label={`Open iNaturalist observations near ${headingName}`}
-                                title='Open iNaturalist observations'
-                            >
-                                <Bird className={styles.cardNavIcon} aria-hidden='true' />
-                            </button>
-                            {heading.geometry.type === 'Point' && (
+                            {!isSinglePointGroup && (
+                                <button
+                                    type='button'
+                                    className={styles.cardNav}
+                                    onClick={() => {
+                                        onLocationSelected(headingName);
+                                        focusLocationGroup(map, heading, group.items);
+                                        onOpenInat(headingName, tab);
+                                    }}
+                                    aria-label={`Open iNaturalist observations near ${headingName}`}
+                                    title='Open iNaturalist observations'
+                                >
+                                    <Bird className={styles.cardNavIcon} aria-hidden='true' />
+                                </button>
+                            )}
+                            {!isSinglePointGroup && heading.geometry.type === 'Point' && (
                                 <LocationAstronomySummary
                                     location={{
                                         name: headingName,
@@ -110,7 +113,7 @@ export const LocationFeatureGroup = memo(function LocationFeatureGroup({
                                     onOpen={(location) => onOpenAstronomy(location, tab)}
                                 />
                             )}
-                            {headingCoordinates && heading.properties.category === 'title' && heading.properties.isCoastal && (
+                            {headingCoordinates && !isSinglePointGroup && heading.properties.category === 'title' && heading.properties.isCoastal && (
                                 <button
                                     type='button'
                                     className={styles.cardNav}
@@ -143,7 +146,7 @@ export const LocationFeatureGroup = memo(function LocationFeatureGroup({
                     {headingDistanceText && (
                         <div className={styles.groupDistance}>{headingDistanceText}</div>
                     )}
-                    {heading.properties.description && (
+                    {heading.properties.description && (!isSinglePointGroup || isExpanded) && (
                         <div className={styles.groupDescription}>{heading.properties.description}</div>
                     )}
                     <div className={styles.cardLinks}>
