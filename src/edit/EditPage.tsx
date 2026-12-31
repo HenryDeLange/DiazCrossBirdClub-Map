@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Keyb
 import { MapContainer } from 'react-leaflet';
 import { getBasePathname } from '../appRouting';
 import { defaultMapCenter } from '../common/defaultLocation';
+import { safeGetJson, safeSetJson } from '../map/safeStorage';
 import { DrawerSearchField } from '../map/components/DrawerSearchField';
 import { PrimaryCategoryIcon } from '../map/controls/locations/PrimaryCategoryIcon';
 import type { FeatureProps } from '../map/geojson/types';
@@ -38,6 +39,13 @@ const defaultDesktopPanelWidth = 23 * 16;
 const minimumMobilePanelHeight = 14 * 16;
 const minimumFeatureListHeight = 6 * 16;
 const defaultFeatureListHeight = 13 * 16;
+const editorPanelLayoutStorageKey = 'editorPanelLayout';
+
+type EditorPanelLayout = {
+    desktopPanelWidth?: number;
+    mobilePanelHeight?: number;
+    featureListHeight?: number;
+};
 const locationTabByType: Record<LocationType, LocationTabName> = {
     outings: 'Outings',
     routes: 'Routes',
@@ -59,9 +67,10 @@ export default function EditPage() {
     const [activeDocument, setActiveDocument] = useState<ActiveDocument | null>(null);
     const [locationSectionCollapsed, setLocationSectionCollapsed] = useState(false);
     const [isCreating, setIsCreating] = useState(false);
-    const [desktopPanelWidth, setDesktopPanelWidth] = useState<number | null>(null);
-    const [mobilePanelHeight, setMobilePanelHeight] = useState<number | null>(null);
-    const [featureListHeight, setFeatureListHeight] = useState<number | null>(null);
+    const [initialPanelLayout] = useState(() => getStoredEditorPanelLayout());
+    const [desktopPanelWidth, setDesktopPanelWidth] = useState<number | null>(() => initialPanelLayout.desktopPanelWidth ?? null);
+    const [mobilePanelHeight, setMobilePanelHeight] = useState<number | null>(() => initialPanelLayout.mobilePanelHeight ?? null);
+    const [featureListHeight, setFeatureListHeight] = useState<number | null>(() => initialPanelLayout.featureListHeight ?? null);
     const [mobileEditorTab, setMobileEditorTab] = useState<'locations' | 'properties'>('locations');
     const [canUndoGeometry, setCanUndoGeometry] = useState(false);
     const [canRedoGeometry, setCanRedoGeometry] = useState(false);
@@ -90,6 +99,38 @@ export default function EditPage() {
             window.clearTimeout(clipboardSuccessTimeout.current);
         }
     }, []);
+
+    useEffect(() => {
+        if (initialPanelLayout.desktopPanelWidth !== undefined) {
+            setDesktopPanelWidth(clampPanelSize(initialPanelLayout.desktopPanelWidth, minimumDesktopPanelWidth, getMaxDesktopPanelWidth(workspaceRef.current)));
+        }
+        if (initialPanelLayout.mobilePanelHeight !== undefined) {
+            setMobilePanelHeight(clampPanelSize(initialPanelLayout.mobilePanelHeight, minimumMobilePanelHeight, getMaxMobilePanelHeight(workspaceRef.current)));
+        }
+        if (initialPanelLayout.featureListHeight !== undefined) {
+            setFeatureListHeight(clampPanelSize(initialPanelLayout.featureListHeight, minimumFeatureListHeight, getMaxFeatureListHeight(panelBodyRef.current)));
+        }
+    }, [initialPanelLayout]);
+
+    useEffect(() => {
+        const layout: EditorPanelLayout = {};
+        if (desktopPanelWidth !== null) {
+            layout.desktopPanelWidth = desktopPanelWidth;
+        }
+        if (mobilePanelHeight !== null) {
+            layout.mobilePanelHeight = mobilePanelHeight;
+        }
+        if (featureListHeight !== null) {
+            layout.featureListHeight = featureListHeight;
+        }
+        if (Object.keys(layout).length === 0) {
+            return;
+        }
+        const timeoutId = window.setTimeout(() => {
+            safeSetJson(editorPanelLayoutStorageKey, layout);
+        }, 250);
+        return () => window.clearTimeout(timeoutId);
+    }, [desktopPanelWidth, mobilePanelHeight, featureListHeight]);
 
     useEffect(() => {
         if (!activeDocument?.dirty) {
@@ -215,6 +256,12 @@ export default function EditPage() {
         setConfirmDelete(false);
         setError('');
         setMobileEditorTab('locations');
+        setSelectedFeature(0);
+        setAddPartTarget(null);
+        setGeometryModeActive(false);
+        setEditorMode('fields');
+        setRawGeoJson('');
+        setRawErrors([]);
         clearGeometryHistory();
         return true;
     }, [activeDocument?.dirty, clearGeometryHistory]);
@@ -826,6 +873,25 @@ function getMaxFeatureListHeight(panelBody: HTMLElement | null): number {
         return defaultFeatureListHeight;
     }
     return Math.max(minimumFeatureListHeight, panelHeight - 12 * 16);
+}
+
+function getStoredEditorPanelLayout(): EditorPanelLayout {
+    const stored = safeGetJson<Partial<EditorPanelLayout>>(editorPanelLayoutStorageKey);
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) {
+        return {};
+    }
+    return {
+        desktopPanelWidth: getStoredPanelSize(stored.desktopPanelWidth, minimumDesktopPanelWidth, Math.max(minimumDesktopPanelWidth, Math.min(window.innerWidth * 0.65, window.innerWidth - 20 * 16 - 8))),
+        mobilePanelHeight: getStoredPanelSize(stored.mobilePanelHeight, minimumMobilePanelHeight, Math.max(minimumMobilePanelHeight, window.innerHeight - window.innerHeight * 0.34 - 8)),
+        featureListHeight: getStoredPanelSize(stored.featureListHeight, minimumFeatureListHeight, Number.POSITIVE_INFINITY)
+    };
+}
+
+function getStoredPanelSize(value: unknown, minimum: number, maximum: number): number | undefined {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < minimum) {
+        return undefined;
+    }
+    return Math.min(value, Math.max(minimum, maximum));
 }
 
 function canApplyGeometries(features: EditorFeature[], geometries: (Geometry | null)[]): boolean {

@@ -298,22 +298,6 @@
           ]
         ]
       }
-    },
-    {
-      "type": "Feature",
-      "properties": {
-        "category": "spot",
-        "name": "Ghio Wetland - Busman's Bridge",
-        "linkMap": "https://maps.app.goo.gl/xCRRNKFtNn1SL7sG7",
-        "linkDocument": "https://drive.google.com/file/d/1a_gEKPqEualQCadqcrohlAl1-Ajy0oAE/view"
-      },
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          26.565912774474363,
-          -33.64098062122372
-        ]
-      }
     }
   ]
 }

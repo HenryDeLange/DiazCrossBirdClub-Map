@@ -30,7 +30,7 @@ DiazCrossBirdClub-Map is a Vite + React 19 + TypeScript PWA for exploring Diaz C
 - iNaturalist observation queries request non-captive, verifiable records. GBIF searches, media, facets, and density tiles exclude `LIVING_SPECIMEN` consistently; locally loaded GBIF occurrences and photos also exclude records explicitly marked captive, cultivated, or casual. GBIF does not expose a universal wild/quality filter, so records with unknown status and aggregate totals can still include non-wild or casual observations. Its occurrence search does not provide global date sorting.
 - Screen-bound iNaturalist and GBIF requests share `getBufferedMapBounds`, which adds a 64-pixel margin and snaps the map center to 128-pixel buckets at the current zoom so small pans can reuse the same query bounds.
 - The VitePWA service worker is enabled in development, uses `generateSW` with automatic updates, and the install UI defers `beforeinstallprompt` until the user activates the install control.
-- Map center/zoom use `mapCenter` and `mapZoom` in local storage; layer selections use `mapLayerState`, drawer height uses `drawerHeight`, and the theme preference uses `themePreference`.
+- Map center/zoom use `mapCenter` and `mapZoom` in local storage; layer selections use `mapLayerState`, drawer height uses `drawerHeight`, the edit panel sizes (desktop width, mobile height, and nested feature-list height) use `editorPanelLayout`, and the theme preference uses `themePreference`.
 
 ## Agent Guidance
 

@@ -13,7 +13,7 @@
       "type": "Feature",
       "properties": {
         "name": "Ghio Loop",
-        "description": "Turn onto the dirt road from the R72 or R343. This is the easier part of the loop on the public road that is usually in fairly good condition.",
+        "description": "Turn onto the dirt road from the R72 or R343, follow the public dirt road. This is the easier part of the Poor Man's Game Drive loop. The road is usually in fairly good condition.",
         "road": "drive"
       },
       "geometry": {
@@ -251,6 +251,38 @@
             26.611803382045906,
             -33.61605069140886
           ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "category": "spot",
+        "name": "Ghio Loop - Bushman's Bridge",
+        "linkMap": "https://maps.app.goo.gl/xCRRNKFtNn1SL7sG7",
+        "linkDocument": "https://drive.google.com/file/d/1a_gEKPqEualQCadqcrohlAl1-Ajy0oAE/view",
+        "description": "Single lane bridge crossing the Bushman's river. Little Swifts breed underneath the bridge."
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.565912774474363,
+          -33.64098062122372
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Ghio Loop - Kariega Pan",
+        "category": "spot",
+        "description": "A seasonal pan that attracts lots of birds."
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.558845,
+          -33.641773
         ]
       }
     }

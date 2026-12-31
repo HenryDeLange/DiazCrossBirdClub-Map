@@ -268,7 +268,28 @@
     {
       "type": "Feature",
       "properties": {
-        "name": "Diaz Dam - Path",
+        "name": "Diaz Dam - Access Road",
+        "description": "From the R72, turn in towards Boknes / Cannon Rocks. The dams are on the left.",
+        "road": "access"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            26.606186439009235,
+            -33.6827436672731
+          ],
+          [
+            26.602745886184465,
+            -33.69774842395945
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Diaz Dam - Birding Path",
         "description": "Farm road to get closer to the larger pans.",
         "road": "birding"
       },
@@ -341,122 +362,15 @@
     {
       "type": "Feature",
       "properties": {
-        "name": "Diaz Dam - Access Road",
-        "description": "From the R72, turn in towards Boknes / Cannon Rocks. The dams are on the left.",
-        "road": "access"
-      },
-      "geometry": {
-        "type": "LineString",
-        "coordinates": [
-          [
-            26.606186439009235,
-            -33.6827436672731
-          ],
-          [
-            26.602745886184465,
-            -33.69774842395945
-          ]
-        ]
-      }
-    },
-    {
-      "type": "Feature",
-      "properties": {
         "name": "Diaz Dam - Diaz Cross Parking Area",
-        "description": "Path to Diaz Cross parking area.",
-        "road": "birding"
+        "category": "spot",
+        "description": "A parking area for accessing Diaz Cross from the inland side, over the dunes."
       },
       "geometry": {
-        "type": "LineString",
+        "type": "Point",
         "coordinates": [
-          [
-            26.60426609199651,
-            -33.6997291760429
-          ],
-          [
-            26.607872113191558,
-            -33.704806061758845
-          ],
-          [
-            26.60840574142108,
-            -33.705527873088464
-          ],
-          [
-            26.60897270979833,
-            -33.7059045546884
-          ],
-          [
-            26.609877766230767,
-            -33.70635299926189
-          ],
-          [
-            26.610445472654913,
-            -33.706733136477624
-          ],
-          [
-            26.61149367238565,
-            -33.70730749525076
-          ],
-          [
-            26.612840133223795,
-            -33.70805279952256
-          ],
-          [
-            26.6134763454903,
-            -33.708479413277516
-          ],
-          [
-            26.61407783307888,
-            -33.70879364209699
-          ],
-          [
-            26.614473956825282,
-            -33.7091596461175
-          ],
-          [
-            26.61462335524164,
-            -33.70925300216274
-          ],
-          [
-            26.61509898466353,
-            -33.709361726902905
-          ],
-          [
-            26.615251511266834,
-            -33.70945962979374
-          ],
-          [
-            26.61551368223269,
-            -33.70967532555272
-          ],
-          [
-            26.615707186479682,
-            -33.709715860564074
-          ],
-          [
-            26.615944695331386,
-            -33.70967426678158
-          ],
-          [
-            26.616275082440495,
-            -33.70952891710084
-          ],
-          [
-            26.616295717696918,
-            -33.709487219215696
-          ],
-          [
-            26.61597592696934,
-            -33.709430013946424
-          ],
-          [
-            26.6156257151211,
-            -33.70942414805069
-          ],
-          [
-            26.615170522681918,
-            -33.709366617068774
-          ]
+          26.615997,
+          -33.709854
         ]
       }
     }

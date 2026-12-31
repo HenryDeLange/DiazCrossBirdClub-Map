@@ -21,7 +21,8 @@
       "type": "Feature",
       "properties": {
         "name": "Fish River Lighthouse",
-        "description": "Open to the public to visit the lighthouse and bird in the area."
+        "description": "Open to the public to visit the lighthouse and bird in the area.",
+        "linkDocument": "https://drive.google.com/file/d/18-PYzEW-qm0cEGg1NRhT0zu2kpTi1bpk/view?usp=sharing"
       },
       "geometry": {
         "type": "Polygon",
@@ -92,6 +93,219 @@
               -33.51733209897433
             ]
           ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Fish River Lighthouse - Access Road",
+        "description": "From Port Alfred turn right onto the dirt road.",
+        "road": "access"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            27.056685403563705,
+            -33.518607456580284
+          ],
+          [
+            27.059770106659585,
+            -33.515100471246754
+          ],
+          [
+            27.063197554545724,
+            -33.51128159220031
+          ],
+          [
+            27.067809029882,
+            -33.506241453006595
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Fish River Lighthouse - Dirt Road",
+        "description": "The long dirt road to the lighthouse offers good birding opportunities.",
+        "road": "birding"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            27.068024386396814,
+            -33.50646343826582
+          ],
+          [
+            27.068927986294483,
+            -33.507268838972436
+          ],
+          [
+            27.070903943955212,
+            -33.51037268785071
+          ],
+          [
+            27.0713734280109,
+            -33.5108184642982
+          ],
+          [
+            27.071981191909295,
+            -33.5110528640102
+          ],
+          [
+            27.075807998029774,
+            -33.51115619726955
+          ],
+          [
+            27.08178040613501,
+            -33.51060099249636
+          ],
+          [
+            27.0834479018813,
+            -33.511009956883974
+          ],
+          [
+            27.08426782671158,
+            -33.51338658098357
+          ],
+          [
+            27.085035480692426,
+            -33.51597021554639
+          ],
+          [
+            27.085420941146964,
+            -33.51645623804277
+          ],
+          [
+            27.085964684344702,
+            -33.516661095760234
+          ],
+          [
+            27.08923886926658,
+            -33.51645579264992
+          ],
+          [
+            27.09191900154579,
+            -33.516937214912744
+          ],
+          [
+            27.0928340734007,
+            -33.517601576671964
+          ],
+          [
+            27.094658429730174,
+            -33.51846065668745
+          ],
+          [
+            27.09546079191125,
+            -33.5186542412598
+          ],
+          [
+            27.0960671384112,
+            -33.518673511689684
+          ],
+          [
+            27.10401258578193,
+            -33.51810201310168
+          ],
+          [
+            27.10449756474074,
+            -33.518327429299994
+          ],
+          [
+            27.104798490521674,
+            -33.518740580228126
+          ],
+          [
+            27.104844411715924,
+            -33.51906154947587
+          ],
+          [
+            27.105164754865456,
+            -33.51976382868564
+          ],
+          [
+            27.105969155966733,
+            -33.519609625722886
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Fish River Lighthouse - First Dam",
+        "category": "spot",
+        "description": "A small round farm dam."
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.069427,
+          -33.506912
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Fish River Lighthouse - Second Dam",
+        "category": "spot",
+        "description": "A small farm dam."
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.079829,
+          -33.511155
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Fish River Lighthouse - Third Dam",
+        "category": "spot",
+        "description": "A small farm dam."
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.0833806441803,
+          -33.51056506160332
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Fish River Lighthouse - Fourth Dam",
+        "category": "spot",
+        "description": "A small farm dam."
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.085558001327517,
+          -33.51209441193138
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Fish River Lighthouse - Entrance Gate",
+        "category": "spot",
+        "description": "The entrance gate to the lighthouse area itself."
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.104173,
+          -33.517955
         ]
       }
     },
@@ -264,144 +478,6 @@
           [
             27.11431143414181,
             -33.52247971287045
-          ]
-        ]
-      }
-    },
-    {
-      "type": "Feature",
-      "properties": {
-        "name": "Fish River Lighthouse - Dirt Road",
-        "description": "The long dirt road to the lighthouse offers good birding opportunities.",
-        "road": "birding"
-      },
-      "geometry": {
-        "type": "LineString",
-        "coordinates": [
-          [
-            27.068024386396814,
-            -33.50646343826582
-          ],
-          [
-            27.068927986294483,
-            -33.507268838972436
-          ],
-          [
-            27.070903943955212,
-            -33.51037268785071
-          ],
-          [
-            27.0713734280109,
-            -33.5108184642982
-          ],
-          [
-            27.071981191909295,
-            -33.5110528640102
-          ],
-          [
-            27.075807998029774,
-            -33.51115619726955
-          ],
-          [
-            27.08178040613501,
-            -33.51060099249636
-          ],
-          [
-            27.0834479018813,
-            -33.511009956883974
-          ],
-          [
-            27.08426782671158,
-            -33.51338658098357
-          ],
-          [
-            27.085035480692426,
-            -33.51597021554639
-          ],
-          [
-            27.085420941146964,
-            -33.51645623804277
-          ],
-          [
-            27.085964684344702,
-            -33.516661095760234
-          ],
-          [
-            27.08923886926658,
-            -33.51645579264992
-          ],
-          [
-            27.09191900154579,
-            -33.516937214912744
-          ],
-          [
-            27.0928340734007,
-            -33.517601576671964
-          ],
-          [
-            27.094658429730174,
-            -33.51846065668745
-          ],
-          [
-            27.09546079191125,
-            -33.5186542412598
-          ],
-          [
-            27.0960671384112,
-            -33.518673511689684
-          ],
-          [
-            27.10401258578193,
-            -33.51810201310168
-          ],
-          [
-            27.10449756474074,
-            -33.518327429299994
-          ],
-          [
-            27.104798490521674,
-            -33.518740580228126
-          ],
-          [
-            27.104844411715924,
-            -33.51906154947587
-          ],
-          [
-            27.105164754865456,
-            -33.51976382868564
-          ],
-          [
-            27.105969155966733,
-            -33.519609625722886
-          ]
-        ]
-      }
-    },
-    {
-      "type": "Feature",
-      "properties": {
-        "name": "Fish River Lighthouse - Access Road",
-        "description": "From Port Alfred turn right onto the dirt road.",
-        "road": "access"
-      },
-      "geometry": {
-        "type": "LineString",
-        "coordinates": [
-          [
-            27.056685403563705,
-            -33.518607456580284
-          ],
-          [
-            27.059770106659585,
-            -33.515100471246754
-          ],
-          [
-            27.063197554545724,
-            -33.51128159220031
-          ],
-          [
-            27.067809029882,
-            -33.506241453006595
           ]
         ]
       }

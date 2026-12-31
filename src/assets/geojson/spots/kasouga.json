@@ -149,7 +149,7 @@
       "type": "Feature",
       "properties": {
         "name": "Kasouga - Access Road",
-        "description": "From the R72, take the turnoff towards Kasouge.",
+        "description": "From the R72, take the turnoff towards Kasouga.",
         "road": "access"
       },
       "geometry": {
@@ -331,7 +331,7 @@
     {
       "type": "Feature",
       "properties": {
-        "name": "Karonga - Ticket Trail",
+        "name": "Kasouga - Thicket Trail",
         "description": "There is a nice little path through the thicket down to the lagoon.",
         "road": "birding"
       },
@@ -464,7 +464,7 @@
       "properties": {
         "name": "Kasouga - Gate House",
         "category": "spot",
-        "description": "A gaurd at the gate checks who enters."
+        "description": "A guard at the gate checks who enters."
       },
       "geometry": {
         "type": "Point",

@@ -61,6 +61,15 @@ export function EditorMap({ addPartAvailability, addPartTarget, editable, featur
     useEffect(() => {
         if (!editable) {
             previousFilePath.current = '';
+            if (map.pm.globalDrawModeEnabled()) {
+                map.pm.disableDraw();
+            }
+            if (map.pm.globalEditModeEnabled()) {
+                map.pm.disableGlobalEditMode();
+            }
+            if (map.pm.globalDragModeEnabled()) {
+                map.pm.disableGlobalDragMode();
+            }
             onGeometryModeChange(false);
             return;
         }

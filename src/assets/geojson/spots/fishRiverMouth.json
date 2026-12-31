@@ -20,9 +20,10 @@
       "type": "Feature",
       "properties": {
         "name": "Fish River Mouth",
-        "description": "The Fish River Mouth is a good spot for water birds.",
+        "description": "The Fish River Mouth is a good spot for water birds, especially in summer months.",
         "linkMap": "https://maps.app.goo.gl/ZP6YDrZiL2kaYcUY7",
-        "visibility": false
+        "visibility": false,
+        "linkDocument": "https://drive.google.com/file/d/1Z_t6N3igpCyU8MvwC_nYkpLGhKV57qnL/view?usp=sharing"
       },
       "geometry": {
         "coordinates": [
@@ -128,8 +129,8 @@
     {
       "type": "Feature",
       "properties": {
-        "name": "Fish River Mouth - Camping/Cottage Trail",
-        "description": "Walk/drive along the camping sites and cottages.",
+        "name": "Fish River Mouth - Birding Trail",
+        "description": "Walk/drive along the road leading to the bridge or the picnic area.",
         "road": "birding"
       },
       "geometry": {
@@ -312,7 +313,22 @@
     {
       "type": "Feature",
       "properties": {
-        "name": "Fish River Mouth - Town",
+        "name": "Fish River Mouth - Bridge",
+        "category": "spot",
+        "description": "Look for the swifts / swallows nesting underneath the bridge."
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.124177,
+          -33.489596
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Fish River Mouth - Town Trail",
         "description": "There are some good birding spots in the \"town\" too, as well as access to the beach.",
         "road": "birding"
       },
