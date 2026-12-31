@@ -3,11 +3,11 @@ import type { FeatureProps } from '../../geojson/types';
 import { getSafeExternalUrl } from '../../geojson/linkSafety.ts';
 import type { FeatureGroup } from './types';
 
-export function buildFeatureGroups(features: Feature<Geometry, FeatureProps>[]): FeatureGroup[] {
+export function buildFeatureGroups(features: Feature<Geometry | null, FeatureProps>[]): FeatureGroup[] {
     const namedFeatures = features
         .map((feature, featureIndex) => ({ feature, featureIndex }))
         .filter(({ feature }) => feature.properties?.name);
-    const headingIndex = namedFeatures.findIndex(({ feature }) => feature.geometry.type === 'Point' && feature.properties.category === 'title');
+    const headingIndex = namedFeatures.findIndex(({ feature }) => feature.properties.category === 'title');
 
     if (headingIndex >= 0) {
         const heading = namedFeatures[headingIndex].feature;
@@ -19,7 +19,7 @@ export function buildFeatureGroups(features: Feature<Geometry, FeatureProps>[]):
 
     const groups: FeatureGroup[] = [];
     namedFeatures.forEach(({ feature, featureIndex }) => {
-        if (feature.geometry.type === 'Point') {
+        if (feature.geometry?.type === 'Point') {
             groups.push({ heading: feature, items: [] });
             return;
         }
@@ -58,7 +58,7 @@ export function filterFeatureGroups(groups: FeatureGroup[], query: string): Feat
         .filter((group): group is FeatureGroup => Boolean(group));
 }
 
-export function matchesLocationFeatureQuery(feature: Feature<Geometry, FeatureProps> | null, query: string): boolean {
+export function matchesLocationFeatureQuery(feature: Feature<Geometry | null, FeatureProps> | null, query: string): boolean {
     if (!feature) {
         return false;
     }
@@ -66,7 +66,7 @@ export function matchesLocationFeatureQuery(feature: Feature<Geometry, FeaturePr
     return feature.properties.name?.trim().toLowerCase().includes(query) ?? false;
 }
 
-export function getFeatureLink(feature: Feature<Geometry, FeatureProps>, kind: 'map' | 'document' | 'web') {
+export function getFeatureLink(feature: Feature<Geometry | null, FeatureProps>, kind: 'map' | 'document' | 'web') {
     if (kind === 'map') {
         return getSafeExternalUrl(feature.properties.linkMap) ?? undefined;
     }

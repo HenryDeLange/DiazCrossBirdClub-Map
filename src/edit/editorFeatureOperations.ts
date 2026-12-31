@@ -1,3 +1,4 @@
+import type { Position } from 'geojson';
 import type { FeatureProps } from '../map/geojson/types';
 import type { EditorFeature } from './geojsonValidation';
 
@@ -18,11 +19,17 @@ export function updateFeatureProperties(
 
     const updatedFeatures = [...features];
     let selectedProperties = properties;
-    if (selected.geometry.type === 'Point' && properties.category !== selected.properties.category) {
+    if (selected.geometry?.type === 'Point' && properties.category !== selected.properties.category) {
         if (properties.category === 'title') {
+            // A geometry-less title cannot be demoted to a spot, so promoting
+            // another feature would leave two titles.
+            if (updatedFeatures.some((item, index) => index !== selectedIndex
+                && item.geometry === null && item.properties.category === 'title')) {
+                return null;
+            }
             let isCoastal = properties.isCoastal;
             updatedFeatures.forEach((item, index) => {
-                if (index === selectedIndex || item.geometry.type !== 'Point' || item.properties.category !== 'title') {
+                if (index === selectedIndex || item.geometry?.type !== 'Point' || item.properties.category !== 'title') {
                     return;
                 }
                 if (item.properties.isCoastal !== undefined) {
@@ -39,7 +46,7 @@ export function updateFeatureProperties(
         }
         else if (selected.properties.category === 'title') {
             const replacementIndex = updatedFeatures.findIndex((item, index) =>
-                index !== selectedIndex && item.geometry.type === 'Point'
+                index !== selectedIndex && item.geometry?.type === 'Point'
             );
             if (replacementIndex < 0 && updatedFeatures.length > 1) {
                 return null;
@@ -61,7 +68,7 @@ export function updateFeatureProperties(
         }
     }
 
-    if (selected.geometry.type === 'Point' && selectedProperties.category === 'title') {
+    if (selectedProperties.category === 'title') {
         selectedProperties = removeLinks(selectedProperties);
     }
 
@@ -110,7 +117,7 @@ export function removeEditorFeature(
     const remaining = features.filter((_feature, featureIndex) => featureIndex !== index);
     let selectedReplacementIndex = -1;
     if (removed.properties.category === 'title') {
-        const replacementIndex = remaining.findIndex((item) => item.geometry.type === 'Point');
+        const replacementIndex = remaining.findIndex((item) => item.geometry?.type === 'Point');
         if (replacementIndex < 0 && remaining.length > 0) {
             return null;
         }
@@ -141,6 +148,55 @@ export function removeEditorFeature(
     };
 }
 
+export function appendLinePart(
+    features: readonly EditorFeature[],
+    index: number,
+    coordinates: Position[]
+): FeatureOperationResult | null {
+    const target = features[index];
+    if (!target || coordinates.length < 2 || (target.geometry?.type !== 'LineString' && target.geometry?.type !== 'MultiLineString')) {
+        return null;
+    }
+    const geometry = target.geometry.type === 'LineString'
+        ? { type: 'MultiLineString' as const, coordinates: [target.geometry.coordinates, coordinates] }
+        : { type: 'MultiLineString' as const, coordinates: [...target.geometry.coordinates, coordinates] };
+    const updatedFeatures = [...features];
+    updatedFeatures[index] = { ...target, geometry };
+    return { features: updatedFeatures, selectedIndex: index };
+}
+
+export function appendPolygonPart(
+    features: readonly EditorFeature[],
+    index: number,
+    coordinates: Position[][]
+): FeatureOperationResult | null {
+    const target = features[index];
+    const geometry = target?.geometry;
+    if (!target
+        || !geometry
+        || coordinates.length === 0
+        || coordinates.some((ring) => ring.length < 4)
+        || (geometry.type !== 'Polygon' && geometry.type !== 'MultiPolygon')) {
+        return null;
+    }
+    const updatedGeometry = geometry.type === 'Polygon'
+        ? { type: 'MultiPolygon' as const, coordinates: [geometry.coordinates, coordinates] as Position[][][] }
+        : { type: 'MultiPolygon' as const, coordinates: [...geometry.coordinates, coordinates] as Position[][][] };
+    const updatedFeatures = [...features];
+    updatedFeatures[index] = { ...target, geometry: updatedGeometry };
+    return { features: updatedFeatures, selectedIndex: index };
+}
+
+export function countGeometryParts(geometry: EditorFeature['geometry']): number {
+    if (!geometry) {
+        return 0;
+    }
+    if (geometry.type === 'MultiLineString' || geometry.type === 'MultiPolygon') {
+        return geometry.coordinates.length;
+    }
+    return 1;
+}
+
 function removeLinks(properties: FeatureProps): FeatureProps {
     const updated: FeatureProps = { ...properties };
     delete updated.linkMap;
@@ -150,7 +206,7 @@ function removeLinks(properties: FeatureProps): FeatureProps {
 }
 
 function moveTitleToStart(features: EditorFeature[]): void {
-    const titleIndex = features.findIndex((item) => item.geometry.type === 'Point' && item.properties.category === 'title');
+    const titleIndex = features.findIndex((item) => item.properties.category === 'title');
     if (titleIndex > 0) {
         const [title] = features.splice(titleIndex, 1);
         features.unshift(title);

@@ -29,7 +29,6 @@ for (const file of files.sort()) {
         if (collection.features.length > 1) {
             const titles = collection.features.filter((feature) => feature.properties?.category === 'title');
             assert.equal(titles.length, 1);
-            assert.equal(collection.features[0].geometry.type, 'Point');
             assert.equal(collection.features[0].properties.category, 'title');
             assert.equal(typeof collection.features[0].properties.name, 'string');
             assert.ok(collection.features[0].properties.name.trim());

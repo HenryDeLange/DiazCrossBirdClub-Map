@@ -161,9 +161,16 @@ export function yieldToEventLoop(): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-// Raised-cosine membership of each bin in the blocked ranges, composed by
-// multiplication so neighbouring ranges merge into one smooth block. The
-// transition width keeps the stop-band edges from ringing.
+// Per-bin gain for the blocked ranges: zero inside a blocked range and a
+// raised-cosine ramp back to 1 outside it, so the stop-band edges do not
+// ring. Ranges are merged first, and each bin takes the *minimum* of the
+// fades of the ranges touching it — multiplying the fades instead would
+// stack the two neighbouring fades across a narrow keep band (a 200 Hz keep
+// band between two blocks lost ~75% of its centre), which is what made Full
+// sound distorted while Partial, mixed with the untouched raw signal,
+// masked it. An edge's ramp is also capped by the keep gap facing it, so
+// the ramps from opposite sides of a narrow keep band finish before they
+// meet and the band's interior stays at full gain.
 function buildBandRejectGain(sampleRate: number, size: number, blocked: FrequencyRange[]): Float32Array {
     const bins = size / 2 + 1;
     const binHz = sampleRate / size;
@@ -171,6 +178,8 @@ function buildBandRejectGain(sampleRate: number, size: number, blocked: Frequenc
     const gain = new Float32Array(bins);
 
     gain.fill(1);
+
+    const ranges: Array<{ loBin: number; hiBin: number }> = [];
 
     for (const range of blocked) {
         const lowHz = Math.max(0, Math.min(range.lowHz, range.highHz));
@@ -180,28 +189,46 @@ function buildBandRejectGain(sampleRate: number, size: number, blocked: Frequenc
             continue;
         }
 
-        const loBin = Math.max(0, Math.floor(lowHz / binHz));
-        const hiBin = Math.min(nyquistBin, Math.ceil(highHz / binHz));
-        // Fixed-width edges: a transition proportional to the blocked range
-        // would fade far into the neighbouring keep band (a 6-24 kHz block
-        // fades ~1.8 kHz into a 2-6 kHz keep band). Half the range width keeps
-        // narrow blocks reaching zero in the middle.
-        const transition = Math.max(1, Math.min(8, Math.floor((hiBin - loBin + 1) / 2)));
+        ranges.push({
+            loBin: Math.max(0, Math.floor(lowHz / binHz)),
+            hiBin: Math.min(nyquistBin, Math.ceil(highHz / binHz))
+        });
+    }
 
-        for (let bin = Math.max(0, loBin - transition); bin <= Math.min(nyquistBin, hiBin + transition); bin += 1) {
-            let contribution = 0;
+    ranges.sort((first, second) => first.loBin - second.loBin);
 
-            if (bin < loBin) {
-                const x = (bin - (loBin - transition)) / transition;
-                contribution = 0.5 * (1 + Math.cos(Math.PI * x));
-            } else if (bin > hiBin) {
-                const x = (bin - hiBin) / transition;
-                contribution = 0.5 * (1 - Math.cos(Math.PI * x));
-            }
-
-            gain[bin] *= contribution;
+    for (let index = ranges.length - 1; index > 0; index -= 1) {
+        if (ranges[index].loBin <= ranges[index - 1].hiBin + 1) {
+            ranges[index - 1].hiBin = Math.max(ranges[index - 1].hiBin, ranges[index].hiBin);
+            ranges.splice(index, 1);
         }
     }
+
+    ranges.forEach(({ loBin, hiBin }, index) => {
+        for (let bin = loBin; bin <= hiBin; bin += 1) {
+            gain[bin] = 0;
+        }
+
+        // Fixed-width edges: a transition proportional to the blocked range
+        // would fade far into the neighbouring keep band (a 6-24 kHz block
+        // fades ~1.8 kHz into a 2-6 kHz keep band). Cap the ramp by half the
+        // range width and by half the keep gap facing the edge.
+        const byWidth = Math.max(1, Math.floor((hiBin - loBin + 1) / 2));
+        const previous = ranges[index - 1];
+        const next = ranges[index + 1];
+        const lowTransition = Math.min(8, byWidth, previous ? Math.floor((loBin - previous.hiBin - 1) / 2) : 8);
+        const highTransition = Math.min(8, byWidth, next ? Math.floor((next.loBin - hiBin - 1) / 2) : 8);
+
+        for (let bin = Math.max(0, loBin - lowTransition); bin < loBin; bin += 1) {
+            const x = (bin - (loBin - lowTransition)) / lowTransition;
+            gain[bin] = Math.min(gain[bin], 0.5 * (1 + Math.cos(Math.PI * x)));
+        }
+
+        for (let bin = hiBin + 1; bin <= Math.min(nyquistBin, hiBin + highTransition); bin += 1) {
+            const x = (bin - hiBin) / highTransition;
+            gain[bin] = Math.min(gain[bin], 0.5 * (1 - Math.cos(Math.PI * x)));
+        }
+    });
 
     return gain;
 }

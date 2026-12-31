@@ -2,7 +2,7 @@ import type { Feature, FeatureCollection, Geometry } from 'geojson';
 import { getSafeExternalUrl } from '../map/geojson/linkSafety.ts';
 import type { FeatureProps } from '../map/geojson/types';
 
-export type EditorFeature = Feature<Geometry, FeatureProps>;
+export type EditorFeature = Feature<Geometry | null, FeatureProps>;
 
 export type ValidationResult = {
     errors: string[];
@@ -41,12 +41,45 @@ export function validateFeatureCollection(value: unknown): ValidationResult {
         }
 
         const geometry = feature.geometry;
+        const featureProperties = feature.properties;
+
+        if (geometry === null) {
+            if (featureProperties.category !== 'title') {
+                errors.push(`${label}: only a title feature may have no geometry.`);
+                return;
+            }
+            titleCount += 1;
+            firstFeatureIsTitle ||= index === 0;
+            if (typeof featureProperties.name !== 'string' || featureProperties.name.trim() === '') {
+                errors.push(`${label} needs a non-empty name.`);
+            }
+            for (const key of Object.keys(featureProperties)) {
+                if (!allowedProperties.has(key)) {
+                    errors.push(`${label} has unsupported property "${key}".`);
+                }
+            }
+            for (const key of ['linkDocument', 'linkMap', 'linkWeb']) {
+                if (featureProperties[key] !== undefined) {
+                    errors.push(`${label}: ${key} is not allowed on a title.`);
+                }
+            }
+            if (featureProperties.description !== undefined
+                && (typeof featureProperties.description !== 'string' || featureProperties.description.trim() === '')) {
+                errors.push(`${label}: description must be non-empty text when present.`);
+            }
+            if (featureProperties.road !== undefined) {
+                errors.push(`${label}: road is only valid on a line.`);
+            }
+            if (featureProperties.isCoastal !== undefined) {
+                errors.push(`${label}: isCoastal must be a boolean on a title point.`);
+            }
+            return;
+        }
+
         if (!isRecord(geometry) || !isValidGeometry(geometry)) {
             errors.push(`${label} has an unsupported or invalid geometry.`);
             return;
         }
-
-        const featureProperties = feature.properties;
         if (typeof featureProperties.name !== 'string' || featureProperties.name.trim() === '') {
             errors.push(`${label} needs a non-empty name.`);
         }
@@ -117,13 +150,13 @@ export function validateFeatureCollection(value: unknown): ValidationResult {
     });
 
     if (value.features.length > 1 && (titleCount !== 1 || !firstFeatureIsTitle)) {
-        errors.push('A location with multiple features must have exactly one Point with category title as its first feature.');
+        errors.push('A location with multiple features must have exactly one feature with category title as its first feature.');
     }
 
     return { valid: errors.length === 0, errors };
 }
 
-export function isEditorFeatureCollection(value: unknown): value is FeatureCollection<Geometry, FeatureProps> {
+export function isEditorFeatureCollection(value: unknown): value is FeatureCollection<Geometry | null, FeatureProps> {
     return validateFeatureCollection(value).valid;
 }
 

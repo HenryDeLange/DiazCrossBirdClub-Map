@@ -14,11 +14,11 @@ type FeaturePropertiesEditorProps = {
 const lineTypes = new Set<Geometry['type']>(['LineString', 'MultiLineString']);
 
 export function FeaturePropertiesEditor({ canDemoteTitleToSpot, disabled, feature, onChange }: Readonly<FeaturePropertiesEditorProps>) {
-    const geometryType = feature.geometry.type;
+    const geometryType = feature.geometry?.type ?? null;
     const properties = feature.properties;
     const isCoastal = properties.isCoastal ?? false;
-    const isLine = lineTypes.has(geometryType);
-    const isTitle = geometryType === 'Point' && properties.category === 'title';
+    const isLine = geometryType !== null && lineTypes.has(geometryType);
+    const isTitle = properties.category === 'title';
 
     const setProperty = (key: keyof FeatureProps, value: string | number | boolean) => {
         const updated: Record<string, unknown> = { ...properties };
@@ -54,7 +54,7 @@ export function FeaturePropertiesEditor({ canDemoteTitleToSpot, disabled, featur
                 </label>
             )}
 
-            {geometryType === 'Point' && properties.category === 'title' && (
+            {geometryType === 'Point' && isTitle && (
                 <div className={styles.field}>
                     <span>Coastal location</span>
                     <label className={styles.checkboxOption}>

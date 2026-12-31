@@ -271,6 +271,7 @@
 }
 .orderButton:disabled { opacity: 0.35; cursor: default; }
 .titleTag { flex-shrink: 0; padding: 0.12rem 0.28rem; border-radius: 0.2rem; background: color-mix(in srgb, var(--action-color) 14%, var(--control-bg)); color: var(--action-color); font-size: 0.58rem; font-weight: 700; }
+.partCount { flex-shrink: 0; padding: 0.12rem 0.28rem; border-radius: 0.2rem; background: var(--button-hover); color: var(--drawer-muted); font-size: 0.58rem; font-weight: 700; }
 
 .propertyForm { display: grid; align-content: start; gap: 0.4rem; padding: 0.4rem 0.6rem; overflow: auto; }
 .propertyFields { display: grid; align-content: start; gap: 0.6rem; min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -321,6 +322,26 @@
 .noData { padding: 0.4rem; color: var(--drawer-muted); font-size: 0.72rem; }
 
 :global(.leaflet-pm-toolbar) { z-index: 1001; }
+:global(.editor-add-part-control) { margin-top: 0.5rem; }
+:global(.editor-add-part-control .editor-add-part-button) {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    background-color: var(--control-bg);
+    color: var(--control-text) !important;
+}
+:global(.editor-add-part-control .editor-add-part-button svg) { width: 1rem; height: 1rem; }
+:global(.editor-add-part-control .editor-add-part-button:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+:global(.editor-add-part-control .editor-add-part-button.is-active),
+:global(.editor-add-part-control .editor-add-part-button.is-disabled) { pointer-events: auto; }
+@media (hover: hover) {
+    :global(.editor-add-part-control .editor-add-part-button:hover) { background-color: var(--button-hover); }
+}
+:global(.editor-add-part-control .editor-add-part-button:focus),
+:global(.editor-add-part-control .editor-add-part-button:active) { background-color: var(--control-bg); }
+:global(.editor-add-part-control .editor-add-part-button.is-active) { background-color: color-mix(in srgb, var(--action-color) 16%, var(--control-bg)); }
+:global(.editor-add-part-control .editor-add-part-button.is-disabled) { opacity: 0.45; cursor: not-allowed; }
 :global(.leaflet-pm-toolbar .leaflet-buttons-control-button) {
     border-color: var(--control-border);
     background-color: var(--control-bg);

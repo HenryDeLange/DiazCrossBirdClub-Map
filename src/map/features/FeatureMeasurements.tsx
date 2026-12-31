@@ -4,12 +4,12 @@ import { formatFeatureMeasurements, getFeatureMeasurements } from './geometryMea
 import styles from './FeatureMeasurements.module.css';
 
 type MeasurementsState = {
-    feature: Feature<Geometry>;
+    feature: Feature<Geometry | null>;
     text: string | null;
     pending: boolean;
 };
 
-export function FeatureMeasurements({ feature }: Readonly<{ feature: Feature<Geometry> }>) {
+export function FeatureMeasurements({ feature }: Readonly<{ feature: Feature<Geometry | null> }>) {
     const [state, setState] = useState<MeasurementsState>({ feature, text: null, pending: true });
 
     useEffect(() => {

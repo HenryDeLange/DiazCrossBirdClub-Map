@@ -11,9 +11,9 @@ import { DrawerSearchField } from '../map/components/DrawerSearchField';
 import { PrimaryCategoryIcon } from '../map/controls/locations/PrimaryCategoryIcon';
 import type { FeatureProps } from '../map/geojson/types';
 import type { LocationTabName } from '../map/locationUtils';
-import { getGeoJsonFile, getGeoJsonFiles, getGitHubFileUrl, type GitHubGeoJsonFile } from './editGithub';
-import { EditorMap } from './EditorMap';
-import { removeEditorFeature, reorderEditorFeature, updateFeatureProperties } from './editorFeatureOperations';
+import { getGeoJsonFile, getGeoJsonFiles, getGitHubFileUrl, isNewOnGitHub, type GitHubGeoJsonFile } from './editGithub';
+import { EditorMap, type AddPartTarget } from './EditorMap';
+import { countGeometryParts, removeEditorFeature, reorderEditorFeature, updateFeatureProperties } from './editorFeatureOperations';
 import styles from './EditPage.module.css';
 import { FeaturePropertiesEditor } from './FeaturePropertiesEditor';
 import { validateFeatureCollection, type EditorFeature } from './geojsonValidation';
@@ -22,7 +22,7 @@ type BusyAction = 'loading' | 'handoff' | null;
 type EditorMode = 'fields' | 'raw';
 type LocationType = GitHubGeoJsonFile['type'];
 type ResizeAxis = 'x' | 'y' | 'feature-list';
-type GeometryHistory = { future: Geometry[][]; past: Geometry[][] };
+type GeometryHistory = { future: (Geometry | null)[][]; past: (Geometry | null)[][] };
 type ActiveDocument = {
     dirty: boolean;
     features: EditorFeature[];
@@ -67,6 +67,7 @@ export default function EditPage() {
     const [canRedoGeometry, setCanRedoGeometry] = useState(false);
     const [geometryModeActive, setGeometryModeActive] = useState(false);
     const [selectedFeature, setSelectedFeature] = useState(0);
+    const [addPartTarget, setAddPartTarget] = useState<AddPartTarget>(null);
     const [newLocationName, setNewLocationName] = useState('');
     const [newLocationType, setNewLocationType] = useState<LocationType>('spots');
     const [confirmDelete, setConfirmDelete] = useState(false);
@@ -107,7 +108,7 @@ export default function EditPage() {
         .sort((left, right) => left.name.replace(/\.json$/i, '').localeCompare(right.name.replace(/\.json$/i, ''), undefined, { sensitivity: 'base' })
             || left.path.localeCompare(right.path));
     const isBusy = busy !== null;
-    const pointCount = activeDocument?.features.filter((item) => item.geometry.type === 'Point').length ?? 0;
+    const pointCount = activeDocument?.features.filter((item) => item.geometry?.type === 'Point').length ?? 0;
     const workspaceStyle: CSSProperties & { '--editor-panel-width'?: string; '--editor-panel-height'?: string; '--editor-feature-list-height'?: string } = {
         '--editor-panel-width': desktopPanelWidth === null ? undefined : `${desktopPanelWidth}px`,
         '--editor-panel-height': mobilePanelHeight === null ? undefined : `${mobilePanelHeight}px`,
@@ -246,13 +247,14 @@ export default function EditPage() {
         setBusy('loading');
         setError('');
         try {
-            const collection = await getGeoJsonFile(file.path);
+            const collection = getGeoJsonFile(file.path);
             const features = collection.features as EditorFeature[];
+            const isNew = await isNewOnGitHub(file.path);
             pushEditorHistoryEntry();
             setActiveDocument({
-                dirty: false,
+                dirty: isNew,
                 features,
-                isNew: false,
+                isNew,
                 name: file.name,
                 path: file.path,
                 type: file.type
@@ -292,7 +294,7 @@ export default function EditPage() {
         const firstFeature: EditorFeature = {
             type: 'Feature',
             properties: { name, category: 'title' },
-            geometry: { type: 'Point', coordinates: [defaultMapCenter.lng, defaultMapCenter.lat] }
+            geometry: newLocationType === 'routes' ? null : { type: 'Point', coordinates: [defaultMapCenter.lng, defaultMapCenter.lat] }
         };
         pushEditorHistoryEntry();
         setActiveDocument({ dirty: true, features: [firstFeature], isNew: true, name: fileName, path, type: newLocationType });
@@ -315,7 +317,7 @@ export default function EditPage() {
         }
         const previousGeometries = activeDocument.features.map((item) => item.geometry);
         const sameFeatureShapes = activeDocument.features.length === features.length
-            && activeDocument.features.every((item, index) => item.geometry.type === features[index].geometry.type);
+            && activeDocument.features.every((item, index) => isSameGeometryFamily(item.geometry?.type, features[index].geometry?.type));
         const changedGeometry = sameFeatureShapes
             && previousGeometries.some((geometry, index) => JSON.stringify(geometry) !== JSON.stringify(features[index].geometry));
         if (changedGeometry) {
@@ -372,7 +374,16 @@ export default function EditPage() {
 
     const handleSelectFeature = useCallback((index: number) => {
         setSelectedFeature(index);
+        setAddPartTarget((current) => current && current.index !== index ? null : current);
         setMobileEditorTab('properties');
+    }, []);
+
+    const handleAddPartToggle = useCallback((target: AddPartTarget) => {
+        setAddPartTarget(target);
+    }, []);
+
+    const handleDrawStart = useCallback(() => {
+        setSelectedFeature(-1);
     }, []);
 
     const updateProperties = useCallback((properties: FeatureProps) => {
@@ -516,7 +527,7 @@ export default function EditPage() {
             if (!navigator.clipboard?.writeText) {
                 throw new Error('Clipboard access is unavailable. Open this page over HTTPS and allow clipboard access.');
             }
-            const collection: FeatureCollection<Geometry, FeatureProps> = {
+            const collection: FeatureCollection<Geometry | null, FeatureProps> = {
                 type: 'FeatureCollection',
                 features: snapshot
             };
@@ -541,9 +552,17 @@ export default function EditPage() {
     };
 
     const feature = activeDocument?.features[selectedFeature];
+    const addPartKind = feature?.geometry?.type === 'LineString' || feature?.geometry?.type === 'MultiLineString'
+        ? 'line' as const
+        : feature?.geometry?.type === 'Polygon' || feature?.geometry?.type === 'MultiPolygon'
+            ? 'polygon' as const
+            : null;
+    const addPartAvailability = selectedFeature >= 0 && addPartKind
+        ? { index: selectedFeature, kind: addPartKind }
+        : null;
     const canDemoteTitleToSpot = activeDocument !== null
         && (activeDocument.features.length === 1
-            || activeDocument.features.some((item, index) => index !== selectedFeature && item.geometry.type === 'Point'));
+            || activeDocument.features.some((item, index) => index !== selectedFeature && item.geometry?.type === 'Point'));
     const typeLabel = activeDocument ? locationTabByType[activeDocument.type] : '';
     const editorErrors = editorMode === 'raw' ? rawErrors : validation.errors;
 
@@ -590,11 +609,16 @@ export default function EditPage() {
                         className={styles.map}
                     >
                         <EditorMap
+                            addPartAvailability={addPartAvailability}
+                            addPartTarget={addPartTarget}
                             features={activeDocument?.features ?? []}
                             filePath={activeDocument?.path ?? ''}
+                            onAddPartToggle={handleAddPartToggle}
                             onChange={updateFeatures}
+                            onDrawStart={handleDrawStart}
                             onGeometryModeChange={setGeometryModeActive}
                             onSelect={handleSelectFeature}
+                            selectedFeature={selectedFeature}
                             editable={activeDocument !== null && editorMode === 'fields' && !isBusy}
                         />
                     </MapContainer>
@@ -693,9 +717,10 @@ export default function EditPage() {
                             {activeDocument && editorMode === 'fields' && <div className={`${styles.featureList} ${locationSectionCollapsed ? styles.featureListCollapsed : ''}`} id='editor-feature-list'>
                                 {activeDocument.features.map((item, index) => (
                                     <div className={styles.featureRow} key={`${index}-${item.id ?? item.properties.name}`}>
-                                        <button type='button' className={styles.featureButton} aria-pressed={selectedFeature === index} disabled={isBusy} onClick={() => { setSelectedFeature(index); setMobileEditorTab('properties'); }}>
-                                            <FeatureGeometryIcon geometryType={item.geometry.type} />
+                                        <button type='button' className={styles.featureButton} aria-pressed={selectedFeature === index} disabled={isBusy} onClick={() => handleSelectFeature(index)}>
+                                            <FeatureGeometryIcon geometryType={item.geometry?.type ?? null} />
                                             <span>{item.properties.name || 'Unnamed feature'}</span>
+                                            {countGeometryParts(item.geometry) > 1 && <span className={styles.partCount}>{countGeometryParts(item.geometry)} parts</span>}
                                             {item.properties.category === 'title' && <span className={styles.titleTag}>Title</span>}
                                         </button>
                                         <div className={styles.rowActions}>
@@ -744,7 +769,7 @@ export default function EditPage() {
                         {feature && <section className={`${styles.panelSection} ${editorMode === 'raw' ? styles.rawEditorSection : styles.propertyPanelSection}`}>
                             {editorMode === 'fields'
                                 ? <>
-                                    <h3 className={styles.sectionTitle}>{geometryLabel(feature.geometry.type)} properties</h3>
+                                    <h3 className={styles.sectionTitle}>{feature.geometry ? `${geometryLabel(feature.geometry.type)} properties` : 'Title properties'}</h3>
                                     <FeaturePropertiesEditor canDemoteTitleToSpot={canDemoteTitleToSpot} feature={feature} onChange={updateProperties} disabled={isBusy} />
                                 </>
                                 : <>
@@ -803,12 +828,21 @@ function getMaxFeatureListHeight(panelBody: HTMLElement | null): number {
     return Math.max(minimumFeatureListHeight, panelHeight - 12 * 16);
 }
 
-function canApplyGeometries(features: EditorFeature[], geometries: Geometry[]): boolean {
+function canApplyGeometries(features: EditorFeature[], geometries: (Geometry | null)[]): boolean {
     return features.length === geometries.length
-        && features.every((feature, index) => feature.geometry.type === geometries[index].type);
+        && features.every((feature, index) => isSameGeometryFamily(feature.geometry?.type, geometries[index]?.type));
 }
 
-function applyGeometries(features: EditorFeature[], geometries: Geometry[]): EditorFeature[] {
+function isSameGeometryFamily(left: Geometry['type'] | null | undefined, right: Geometry['type'] | null | undefined): boolean {
+    if (left === right) {
+        return true;
+    }
+    const lineTypes = new Set(['LineString', 'MultiLineString']);
+    const polygonTypes = new Set(['Polygon', 'MultiPolygon']);
+    return (lineTypes.has(left ?? '') && lineTypes.has(right ?? '')) || (polygonTypes.has(left ?? '') && polygonTypes.has(right ?? ''));
+}
+
+function applyGeometries(features: EditorFeature[], geometries: (Geometry | null)[]): EditorFeature[] {
     return features.map((feature, index) => ({ ...feature, geometry: geometries[index] }));
 }
 
@@ -816,7 +850,7 @@ function clampPanelSize(value: number, minimum: number, maximum: number): number
     return Math.min(Math.max(value, minimum), Math.max(minimum, maximum));
 }
 
-function FeatureGeometryIcon({ geometryType }: Readonly<{ geometryType: Geometry['type'] }>) {
+function FeatureGeometryIcon({ geometryType }: Readonly<{ geometryType: Geometry['type'] | null }>) {
     const Icon = geometryType === 'Point'
         ? MapPin
         : geometryType === 'LineString' || geometryType === 'MultiLineString'
@@ -826,7 +860,7 @@ function FeatureGeometryIcon({ geometryType }: Readonly<{ geometryType: Geometry
 }
 
 function serializeFeatures(features: EditorFeature[]): string {
-    const collection: FeatureCollection<Geometry, FeatureProps> = { type: 'FeatureCollection', features };
+    const collection: FeatureCollection<Geometry | null, FeatureProps> = { type: 'FeatureCollection', features };
     return `${JSON.stringify(collection, null, 2)}\n`;
 }
 

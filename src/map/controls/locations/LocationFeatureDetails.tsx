@@ -22,6 +22,7 @@ export function LocationFeatureDetails({
     const map = useMap();
     const normalizedQuery = searchQuery.trim().toLowerCase();
     const hasHandledInitialFocus = useRef(false);
+    const lastReportedUniqueMatchRef = useRef<string | null>(null);
     const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
     const sourceGeojson = useMemo(() => sources.flatMap(({ geojson }) => geojson), [sources]);
     const handleGroupToggle = useCallback((groupKey: string, isExpanded: boolean) => {
@@ -70,18 +71,12 @@ export function LocationFeatureDetails({
                 matchesLocationFeatureQuery(feature, normalizedQuery));
 
             if (group.heading) {
-                if (headingMatches) {
+                if (headingMatches || matchingItems.length > 0) {
                     const headingName = group.heading.properties.name?.trim();
                     if (headingName) {
                         matchedLocationNames.add(headingName);
                     }
                 }
-                matchingItems.forEach(({ feature }) => {
-                    const itemName = feature.properties.name?.trim();
-                    if (itemName) {
-                        matchedLocationNames.add(itemName);
-                    }
-                });
                 return;
             }
 
@@ -99,31 +94,15 @@ export function LocationFeatureDetails({
     }, [allGroups, normalizedQuery]);
 
     useEffect(() => {
-        if (!normalizedQuery) {
-            onUniqueLocationMatch(null);
+        const reportedMatch = !normalizedQuery ? null : uniqueLocationMatch;
+
+        if (lastReportedUniqueMatchRef.current === reportedMatch) {
             return;
         }
 
-        if (!uniqueLocationMatch) {
-            onUniqueLocationMatch(null);
-            return;
-        }
-
-        onUniqueLocationMatch(uniqueLocationMatch);
-
-        for (const { group } of allGroups) {
-            if (group.heading?.properties.name === uniqueLocationMatch) {
-                focusLocationGroup(map, group.heading, group.items);
-                return;
-            }
-
-            const matchingItem = group.items.find(({ feature }) => feature.properties.name === uniqueLocationMatch);
-            if (matchingItem) {
-                focusLocationGroup(map, matchingItem.feature, []);
-                return;
-            }
-        }
-    }, [allGroups, map, normalizedQuery, onUniqueLocationMatch, uniqueLocationMatch]);
+        lastReportedUniqueMatchRef.current = reportedMatch;
+        onUniqueLocationMatch(reportedMatch);
+    }, [normalizedQuery, onUniqueLocationMatch, uniqueLocationMatch]);
 
     if (allGroups.length === 0) {
         return <div className={drawerStyles.empty}>No locations match your search.</div>;

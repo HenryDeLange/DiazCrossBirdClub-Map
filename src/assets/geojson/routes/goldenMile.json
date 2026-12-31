@@ -5,6 +5,14 @@
             "type": "Feature",
             "properties": {
                 "name": "Golden Mile",
+                "category": "title"
+            },
+            "geometry": null
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "name": "Golden Mile",
                 "description": "Loop road through the cattle farms from Cannon Rocks/Boknes to Alexandria.",
                 "road": "drive"
             },

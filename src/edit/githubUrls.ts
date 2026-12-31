@@ -5,12 +5,11 @@ export const repositoryOwner = 'HenryDeLange';
 export const repositoryName = 'DiazCrossBirdClub-Map';
 export const defaultBranch = 'main';
 
-export type GeoCollection = FeatureCollection<Geometry, FeatureProps>;
+export type GeoCollection = FeatureCollection<Geometry | null, FeatureProps>;
 
-export type GitHubFetcher = (url: string) => Promise<{
+export type GitHubFetcher = (url: string, init?: { method?: string; cache?: string }) => Promise<{
     ok: boolean;
     status: number;
-    json: () => Promise<unknown>;
 }>;
 
 export function getGitHubFileUrl(path: string, action: 'edit' | 'new' | 'delete', branch = defaultBranch): string {
@@ -26,36 +25,25 @@ export function getRawGitHubUrl(path: string, branch = defaultBranch): string {
     return `https://raw.githubusercontent.com/${repositoryOwner}/${repositoryName}/${encodedBranch}/${encodedPath}`;
 }
 
-export async function fetchGitHubGeoJsonFile(
+// Only answers whether `path` exists on GitHub `main`, so the editor can pick
+// the GitHub `edit` action for existing files and `new` for files that only
+// exist in the local build. Loading always uses the bundled copy instead:
+// it works offline and in dev, where a file may not be pushed yet.
+// Unreachable network counts as "not confirmed existing" so handoff still
+// works offline; a definite 404 means the file is new.
+export async function fileExistsOnGitHub(
     path: string,
     allowedPaths: readonly string[],
     fetcher: GitHubFetcher = globalThis.fetch as GitHubFetcher
-): Promise<GeoCollection> {
-    if (!allowedPaths.includes(path)) {
-        throw new Error(`GeoJSON file is not available in this editor: ${path}`);
-    }
-    if (typeof fetcher !== 'function') {
-        throw new Error('Network access is unavailable, so the GeoJSON file could not be loaded from GitHub.');
+): Promise<boolean> {
+    if (!allowedPaths.includes(path) || typeof fetcher !== 'function') {
+        return false;
     }
     let response: Awaited<ReturnType<GitHubFetcher>>;
     try {
-        response = await fetcher(getRawGitHubUrl(path));
+        response = await fetcher(getRawGitHubUrl(path), { method: 'HEAD', cache: 'no-store' });
     } catch {
-        throw new Error(`Unable to reach GitHub to load ${path}. Check the connection and try again.`);
+        return false;
     }
-    if (!response.ok) {
-        throw new Error(`GitHub returned HTTP ${response.status} while loading ${path}.`);
-    }
-    let parsed: unknown;
-    try {
-        parsed = await response.json();
-    } catch {
-        throw new Error(`The response for ${path} was not valid JSON.`);
-    }
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)
-        || (parsed as { type?: unknown }).type !== 'FeatureCollection'
-        || !Array.isArray((parsed as { features?: unknown }).features)) {
-        throw new Error(`The response for ${path} was not a GeoJSON FeatureCollection.`);
-    }
-    return parsed as GeoCollection;
+    return response.ok;
 }

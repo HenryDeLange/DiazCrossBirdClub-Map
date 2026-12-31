@@ -7,7 +7,7 @@ export type LocationTabName = 'Outings' | 'Spots' | 'Routes' | 'Points';
 
 export type LocationSource = {
     tab: LocationTabName;
-    collections: FeatureCollection<Geometry, FeatureProps>[];
+    collections: FeatureCollection<Geometry | null, FeatureProps>[];
 };
 
 export type LocationSelection = {
@@ -18,7 +18,7 @@ export type LocationSelection = {
 const reservedAppPaths = new Set([ASTRA_PATH, TIDES_PATH]);
 
 type FeatureGroupItem = {
-    feature: Feature<Geometry, FeatureProps>;
+    feature: Feature<Geometry | null, FeatureProps>;
 };
 
 export function slugifyLocationName(locationName: string): string {
@@ -116,7 +116,7 @@ export function resolveLocationSelection(locationKeys: string[], sources: Locati
     return null;
 }
 
-export function findHeadingFeatureByName(geojson: FeatureCollection<Geometry, FeatureProps>[], locationKey: string): Feature<Geometry, FeatureProps> | null {
+export function findHeadingFeatureByName(geojson: FeatureCollection<Geometry | null, FeatureProps>[], locationKey: string): Feature<Geometry | null, FeatureProps> | null {
     const normalizedKey = slugifyLocationName(locationKey);
 
     if (!normalizedKey) {
@@ -125,7 +125,7 @@ export function findHeadingFeatureByName(geojson: FeatureCollection<Geometry, Fe
 
     for (const collection of geojson) {
         for (const feature of collection.features) {
-            if (feature.geometry.type === 'Point' && feature.properties?.name && slugifyLocationName(feature.properties.name) === normalizedKey) {
+            if (feature.geometry?.type === 'Point' && feature.properties?.name && slugifyLocationName(feature.properties.name) === normalizedKey) {
                 return feature;
             }
         }
@@ -135,9 +135,9 @@ export function findHeadingFeatureByName(geojson: FeatureCollection<Geometry, Fe
 }
 
 export function findLocationGroupByName(
-    geojson: FeatureCollection<Geometry, FeatureProps>[],
+    geojson: FeatureCollection<Geometry | null, FeatureProps>[],
     locationKey: string
-): { heading: Feature<Geometry, FeatureProps>; items: FeatureGroupItem[] } | null {
+): { heading: Feature<Geometry | null, FeatureProps>; items: FeatureGroupItem[] } | null {
     const normalizedKey = slugifyLocationName(locationKey);
 
     if (!normalizedKey) {
@@ -153,7 +153,7 @@ export function findLocationGroupByName(
         }
 
         const target = namedFeatures[targetIndex];
-        const headingIndex = namedFeatures.findIndex((feature) => feature.geometry.type === 'Point' && feature.properties.category === 'title');
+        const headingIndex = namedFeatures.findIndex((feature) => feature.properties.category === 'title');
 
         if (headingIndex >= 0) {
             const heading = namedFeatures[headingIndex];
@@ -168,9 +168,9 @@ export function findLocationGroupByName(
             return { heading, items };
         }
 
-        const groups: Array<{ heading: Feature<Geometry, FeatureProps> | null; items: FeatureGroupItem[] }> = [];
+        const groups: Array<{ heading: Feature<Geometry | null, FeatureProps> | null; items: FeatureGroupItem[] }> = [];
         namedFeatures.forEach((feature) => {
-            if (feature.geometry.type === 'Point') {
+            if (feature.geometry?.type === 'Point') {
                 groups.push({ heading: feature, items: [] });
                 return;
             }
@@ -200,12 +200,12 @@ export function findLocationGroupByName(
 
 export function focusLocationGroup(
     map: LeafletMap,
-    heading: Feature<Geometry, FeatureProps>,
+    heading: Feature<Geometry | null, FeatureProps>,
     items: FeatureGroupItem[]
 ): void {
     const features = [heading, ...items.map((item) => item.feature).filter((feature) => !isAccessRoadFeature(feature))];
 
-    if (features.length === 1 && heading.geometry.type === 'Point') {
+    if (features.length === 1 && heading.geometry?.type === 'Point') {
         const [lng, lat] = heading.geometry.coordinates;
         map.flyTo([lat, lng], Math.max(map.getZoom(), 15), { duration: 0.8 });
         return;
@@ -217,7 +217,7 @@ export function focusLocationGroup(
     }
 }
 
-export function getFeatureGroupBounds(features: Feature<Geometry, FeatureProps>[]): LatLngBounds | null {
+export function getFeatureGroupBounds(features: Feature<Geometry | null, FeatureProps>[]): LatLngBounds | null {
     const points: LatLngExpression[] = [];
 
     for (const feature of features) {
@@ -237,11 +237,14 @@ export function getFeatureGroupBounds(features: Feature<Geometry, FeatureProps>[
     return bounds;
 }
 
-function isAccessRoadFeature(feature: Feature<Geometry, FeatureProps>): boolean {
+function isAccessRoadFeature(feature: Feature<Geometry | null, FeatureProps>): boolean {
     return feature.properties.road === 'access';
 }
 
-function collectGeometryCoordinates(geometry: Geometry, points: LatLngExpression[]): void {
+function collectGeometryCoordinates(geometry: Geometry | null, points: LatLngExpression[]): void {
+    if (!geometry) {
+        return;
+    }
     if (geometry.type === 'Point') {
         collectCoordinates(geometry.coordinates, points);
     }

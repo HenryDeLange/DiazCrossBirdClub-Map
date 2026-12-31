@@ -37,7 +37,7 @@ DiazCrossBirdClub-Map is a Vite + React 19 + TypeScript PWA for exploring Diaz C
 - Follow existing React Leaflet, Leaflet, Lucide, SunCalc, tide predictor, and local helper patterns. Keep changes focused and preserve drawer flex/overflow constraints.
 - Use `getBasePathname()`, `getAstraPathname()`, `getTidesPathname()`, `getEditPathname()`, `getAudioPathname()`, and location helpers instead of hard-coded application paths.
 - Do not hand-edit generated output (`dist/`, `dev-dist/`) or static GeoJSON unless the task requires it.
-- `/edit` lists GeoJSON paths bundled with the app, fetches the selected public file from the repository's `main` branch, and validates locally. It copies the collection and opens the GitHub file editor; GitHub handles sign-in, branch selection, commits, and deletions. Do not put file contents or credentials in URLs or browser storage.
+- `/edit` opens GeoJSON from the same eager bundled glob as the map (no fetch on open), validates locally, then copies the collection and opens the GitHub file editor; GitHub handles sign-in, branch selection, commits, and deletions. A HEAD probe against the raw `main` file only decides whether handoff uses the GitHub `edit` or `new` action. Do not put file contents or credentials in URLs or browser storage.
 - Follow `.docs/ai/TASK_GUIDELINES.md` for focused validation and scope rules.
 
 ## Commands

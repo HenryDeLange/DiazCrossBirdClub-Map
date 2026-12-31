@@ -124,6 +124,7 @@ export default function BirdingMap() {
     const [selectedLocationsTab, setSelectedLocationsTab] = useState<LocationTabName | undefined>(initialLocationSelection?.tab);
     const [drawerBackTarget, setDrawerBackTarget] = useState<OpenDrawer>(null);
     const openDrawerRef = useRef<OpenDrawer>(openDrawer);
+    const locationsDrawerClosingRef = useRef(false);
     const drawerHistoryEntryRef = useRef(false);
     const nestedDrawerHistoryEntryRef = useRef(false);
     const speciesLayerMatchControllerRef = useRef<AbortController | null>(null);
@@ -168,6 +169,7 @@ export default function BirdingMap() {
     const clampedDrawerHeight = clampDrawerHeight(drawerHeight, mapHeight);
 
     const closeLocationsDrawer = useCallback(() => {
+        locationsDrawerClosingRef.current = true;
         setInitialFocusQuery('');
         setExpandedLocationName('');
         setSelectedLocationsTab(undefined);
@@ -235,6 +237,9 @@ export default function BirdingMap() {
             drawerHistoryEntryRef.current = true;
         }
 
+        if (drawer === 'locations') {
+            locationsDrawerClosingRef.current = false;
+        }
         setOpenDrawer(drawer);
         setDrawerBackTarget(null);
     }, [closeLocationsDrawer]);
@@ -465,10 +470,16 @@ export default function BirdingMap() {
             window.history.replaceState({ ...window.history.state, drawer: drawerBackTarget }, '', window.location.href);
             if (nestedDrawerHistoryEntryRef.current) {
                 nestedDrawerHistoryEntryRef.current = false;
+                if (drawerBackTarget === 'locations') {
+                    locationsDrawerClosingRef.current = false;
+                }
                 setOpenDrawer(drawerBackTarget);
                 window.history.back();
                 return;
             }
+        }
+        if (drawerBackTarget === 'locations') {
+            locationsDrawerClosingRef.current = false;
         }
         setOpenDrawer(drawerBackTarget);
         setDrawerBackTarget(null);
@@ -488,6 +499,10 @@ export default function BirdingMap() {
     }, [closeLocationsDrawer]);
 
     const handleUniqueLocationMatch = useCallback((locationName: string | null) => {
+        if (locationsDrawerClosingRef.current) {
+            return;
+        }
+
         if (locationName) {
             setInitialFocusQuery('');
             setExpandedLocationName(locationName);
@@ -544,6 +559,7 @@ export default function BirdingMap() {
             window.history.pushState({ ...window.history.state, drawer: 'locations' }, '', window.location.href);
             drawerHistoryEntryRef.current = true;
         }
+        locationsDrawerClosingRef.current = false;
         setOpenDrawer('locations');
         setSelectedLocationsTab(tab);
     }, []);

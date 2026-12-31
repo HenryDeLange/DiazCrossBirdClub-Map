@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-    fetchGitHubGeoJsonFile,
+    fileExistsOnGitHub,
     getGitHubFileUrl,
     getRawGitHubUrl
 } from '../src/edit/githubUrls.ts';
@@ -42,59 +42,26 @@ test('getRawGitHubUrl targets the raw main branch file', () => {
     );
 });
 
-test('fetchGitHubGeoJsonFile returns parsed JSON for an allowlisted path', async () => {
-    const collection = { type: 'FeatureCollection', features: [] };
-    const fetched = [];
-    const fetcher = async (url) => {
-        fetched.push(url);
-        return { ok: true, status: 200, json: async () => collection };
+test('fileExistsOnGitHub HEADs the raw main file for an allowlisted path', async () => {
+    const calls = [];
+    const fetcher = async (url, init) => {
+        calls.push([url, init]);
+        return { ok: true, status: 200 };
     };
-    assert.deepEqual(await fetchGitHubGeoJsonFile(path, allowed, fetcher), collection);
-    assert.deepEqual(fetched, [getRawGitHubUrl(path)]);
+    assert.equal(await fileExistsOnGitHub(path, allowed, fetcher), true);
+    assert.deepEqual(calls, [[getRawGitHubUrl(path), { method: 'HEAD', cache: 'no-store' }]]);
 });
 
-test('fetchGitHubGeoJsonFile rejects paths outside the allowlist without fetching', async () => {
+test('fileExistsOnGitHub is false for HTTP errors and network failures', async () => {
+    assert.equal(await fileExistsOnGitHub(path, allowed, async () => ({ ok: false, status: 404 })), false);
+    assert.equal(await fileExistsOnGitHub(path, allowed, async () => { throw new Error('offline'); }), false);
+});
+
+test('fileExistsOnGitHub is false without fetching for paths outside the allowlist', async () => {
     let called = false;
-    const fetcher = async () => { called = true; return { ok: true, status: 200, json: async () => ({}) }; };
-    await assert.rejects(
-        () => fetchGitHubGeoJsonFile('src/assets/geojson/spots/not-listed.json', allowed, fetcher),
-        /not available in this editor/
-    );
+    assert.equal(await fileExistsOnGitHub('src/assets/geojson/spots/not-listed.json', allowed, async () => {
+        called = true;
+        return { ok: true, status: 200 };
+    }), false);
     assert.equal(called, false);
-});
-
-test('fetchGitHubGeoJsonFile rejects HTTP errors', async () => {
-    await assert.rejects(
-        () => fetchGitHubGeoJsonFile(path, allowed, async () => ({ ok: false, status: 404, json: async () => ({}) })),
-        /HTTP 404/
-    );
-});
-
-test('fetchGitHubGeoJsonFile rejects network failures', async () => {
-    await assert.rejects(
-        () => fetchGitHubGeoJsonFile(path, allowed, async () => { throw new Error('offline'); }),
-        /Unable to reach GitHub/
-    );
-});
-
-test('fetchGitHubGeoJsonFile rejects invalid JSON responses', async () => {
-    await assert.rejects(
-        () => fetchGitHubGeoJsonFile(path, allowed, async () => ({
-            ok: true,
-            status: 200,
-            json: async () => { throw new SyntaxError('Unexpected token'); }
-        })),
-        /not valid JSON/
-    );
-});
-
-test('fetchGitHubGeoJsonFile rejects non-FeatureCollection JSON', async () => {
-    await assert.rejects(
-        () => fetchGitHubGeoJsonFile(path, allowed, async () => ({
-            ok: true,
-            status: 200,
-            json: async () => ({ type: 'Feature', features: [] })
-        })),
-        /not a GeoJSON FeatureCollection/
-    );
 });

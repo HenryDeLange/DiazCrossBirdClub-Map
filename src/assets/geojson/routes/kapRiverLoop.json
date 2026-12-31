@@ -2,6 +2,14 @@
   "type": "FeatureCollection",
   "features": [
     {
+            "type": "Feature",
+            "properties": {
+                "name": "Kap River Loop",
+                "category": "title"
+            },
+            "geometry": null
+        },
+    {
       "type": "Feature",
       "properties": {
         "name": "Kap River - Loop",

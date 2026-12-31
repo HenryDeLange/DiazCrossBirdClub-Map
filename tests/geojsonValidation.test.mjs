@@ -22,6 +22,11 @@ const polygon = (properties = {}) => ({
     properties: { name: 'Area', ...properties },
     geometry: { type: 'Polygon', coordinates: [[[26.5, -33.6], [26.6, -33.6], [26.6, -33.7], [26.5, -33.6]]] }
 });
+const titleWithoutGeometry = (properties = {}) => ({
+    type: 'Feature',
+    properties: { name: 'Place', category: 'title', ...properties },
+    geometry: null
+});
 const collection = (...features) => ({ type: 'FeatureCollection', features });
 
 const validCases = [
@@ -29,6 +34,9 @@ const validCases = [
     ['single title point', collection(title())],
     ['single line may omit a title', collection(line())],
     ['multi-feature collection with title first', collection(title(), spot(), line())],
+    ['single geometry-less title', collection(titleWithoutGeometry())],
+    ['route with geometry-less title first', collection(titleWithoutGeometry(), line())],
+    ['geometry-less title with a description', collection(titleWithoutGeometry({ description: 'A loop route.' }), line())],
     ['title point may be coastal', collection(title({ isCoastal: true }), spot())],
     ['string and numeric style properties', collection(title(), polygon({ stroke: '#111111', fill: '#222222', 'stroke-width': 2, 'stroke-opacity': 0.5, 'fill-opacity': 1, visibility: true }))],
     ['non-empty links on a spot', collection(title(), spot({ linkMap: 'https://example.com/map', linkDocument: 'https://example.com/doc', linkWeb: 'https://example.com' }))]
@@ -45,9 +53,9 @@ for (const [name, value] of validCases) {
 const invalidCases = [
     ['not a FeatureCollection', { type: 'Feature', features: [] }, /FeatureCollection/],
     ['empty feature list', collection(), /at least one feature/],
-    ['multi-feature collection without a title', collection(spot(), line()), /exactly one Point with category title/],
-    ['multi-feature collection with title not first', collection(spot(), title()), /exactly one Point with category title/],
-    ['multi-feature collection with two titles', collection(title(), title({ name: 'Other' })), /exactly one Point with category title/],
+    ['multi-feature collection without a title', collection(spot(), line()), /exactly one feature with category title/],
+    ['multi-feature collection with title not first', collection(spot(), title()), /exactly one feature with category title/],
+    ['multi-feature collection with two titles', collection(title(), title({ name: 'Other' })), /exactly one feature with category title/],
     ['point without a category', collection({ type: 'Feature', properties: { name: 'No category' }, geometry: { type: 'Point', coordinates: [26.5, -33.6] } }), /spot or title/],
     ['point with an unknown category', collection(spot({ category: 'place' })), /spot or title/],
     ['category on a line', collection(line({ category: 'title' })), /category is only valid on a point/],
@@ -69,6 +77,13 @@ const invalidCases = [
     ['empty linkMap', collection(spot({ linkMap: '' })), /linkMap must be non-empty text/],
     ['whitespace linkDocument', collection(spot({ linkDocument: '  ' })), /linkDocument must be non-empty text/],
     ['linkMap on a title', collection(title({ linkMap: 'https://example.com/map' }), spot()), /linkMap is not allowed on a title point/],
+    ['geometry-less non-title feature', collection({ type: 'Feature', properties: { name: 'No geometry', category: 'spot' }, geometry: null }), /only a title feature may have no geometry/],
+    ['geometry-less title with a link', collection(titleWithoutGeometry({ linkMap: 'https://example.com/map' }), line()), /linkMap is not allowed on a title/],
+    ['geometry-less title without a name', collection(titleWithoutGeometry({ name: '  ' }), line()), /non-empty name/],
+    ['geometry-less title with an unsupported property', collection(titleWithoutGeometry({ colour: 'red' }), line()), /unsupported property/],
+    ['geometry-less title with isCoastal', collection(titleWithoutGeometry({ isCoastal: true }), line()), /isCoastal must be a boolean on a title point/],
+    ['geometry-less title with a road', collection(titleWithoutGeometry({ road: 'drive' }), line()), /road is only valid on a line/],
+    ['missing geometry member', collection({ type: 'Feature', properties: { name: 'No geometry', category: 'title' } }), /unsupported or invalid geometry/],
     ['linkDocument on a title', collection(title({ linkDocument: 'https://example.com/doc' }), spot()), /linkDocument is not allowed on a title point/],
     ['linkWeb on a single title', collection(title({ linkWeb: 'https://example.com' })), /linkWeb is not allowed on a title point/],
     ['javascript link', collection(spot({ linkWeb: 'javascript:alert(1)' })), /linkWeb must use an http or https URL/],

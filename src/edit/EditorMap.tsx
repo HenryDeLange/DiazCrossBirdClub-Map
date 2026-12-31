@@ -7,28 +7,43 @@ import { useEffect, useRef } from 'react';
 import { LayersControl, TileLayer, useMap } from 'react-leaflet';
 import type { FeatureProps } from '../map/geojson/types';
 import '../map/map.css';
+import { appendLinePart, appendPolygonPart } from './editorFeatureOperations';
 import type { EditorFeature } from './geojsonValidation';
 
+export type AddPartTarget = { index: number; kind: 'line' | 'polygon' } | null;
+export type AddPartAvailability = { index: number; kind: 'line' | 'polygon' } | null;
+
 type EditorMapProps = {
+    addPartAvailability: AddPartAvailability;
+    addPartTarget: AddPartTarget;
     editable: boolean;
     features: EditorFeature[];
     filePath: string;
+    onAddPartToggle: (target: AddPartTarget) => void;
     onChange: (features: EditorFeature[]) => void;
+    onDrawStart: () => void;
     onGeometryModeChange: (active: boolean) => void;
     onSelect: (index: number) => void;
+    selectedFeature: number;
 }
 
-type EditorFeatureWithKey = Feature<Geometry, FeatureProps & { __editorKey: string }>;
+type EditorFeatureWithKey = Feature<Geometry | null, FeatureProps & { __editorKey: string }>;
 type SerializableLayer = L.Layer & { feature?: EditorFeatureWithKey; toGeoJSON: (precision?: number | false) => Feature | FeatureCollection };
 
 const subdomains = ['mt0', 'mt1', 'mt2', 'mt3'];
 
-export function EditorMap({ editable, features, filePath, onChange, onGeometryModeChange, onSelect }: Readonly<EditorMapProps>) {
+export function EditorMap({ addPartAvailability, addPartTarget, editable, features, filePath, onAddPartToggle, onChange, onDrawStart, onGeometryModeChange, onSelect, selectedFeature }: Readonly<EditorMapProps>) {
     const map = useMap();
     const previousFilePath = useRef('');
     const featuresRef = useRef(features);
     const onChangeRef = useRef(onChange);
     const onSelectRef = useRef(onSelect);
+    const onDrawStartRef = useRef(onDrawStart);
+    const onAddPartToggleRef = useRef(onAddPartToggle);
+    const addPartTargetRef = useRef(addPartTarget);
+    const addPartAvailabilityRef = useRef(addPartAvailability);
+    const selectedFeatureRef = useRef(selectedFeature);
+    const drawStartSelectionRef = useRef(selectedFeature);
     const geoJsonLayerRef = useRef<L.GeoJSON | null>(null);
     const handleEditRef = useRef<(() => void) | null>(null);
 
@@ -36,7 +51,12 @@ export function EditorMap({ editable, features, filePath, onChange, onGeometryMo
         featuresRef.current = features;
         onChangeRef.current = onChange;
         onSelectRef.current = onSelect;
-    }, [features, onChange, onSelect]);
+        onDrawStartRef.current = onDrawStart;
+        onAddPartToggleRef.current = onAddPartToggle;
+        addPartTargetRef.current = addPartTarget;
+        addPartAvailabilityRef.current = addPartAvailability;
+        selectedFeatureRef.current = selectedFeature;
+    }, [addPartAvailability, addPartTarget, features, onAddPartToggle, onChange, onDrawStart, onSelect, selectedFeature]);
 
     useEffect(() => {
         if (!editable) {
@@ -65,9 +85,46 @@ export function EditorMap({ editable, features, filePath, onChange, onGeometryMo
         map.on('pm:globaleditmodetoggled', updateGeometryMode);
         map.on('pm:globaldragmodetoggled', updateGeometryMode);
 
+        const handleDrawStart = () => {
+            drawStartSelectionRef.current = selectedFeatureRef.current;
+            onDrawStartRef.current();
+        };
+        map.on('pm:drawstart', handleDrawStart);
+
+        const addPartControl = L.Control.extend({
+            onAdd() {
+                const container = L.DomUtil.create('div', 'leaflet-bar leaflet-control editor-add-part-control');
+                const button = L.DomUtil.create('a', 'editor-add-part-button', container);
+                button.href = '#';
+                button.title = 'Add part to selected feature';
+                button.setAttribute('role', 'button');
+                button.setAttribute('aria-label', 'Add part to selected feature');
+                button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>';
+                L.DomEvent.on(button, 'click', (event) => {
+                    event.preventDefault();
+                    L.DomEvent.stopPropagation(event);
+                    if (addPartTargetRef.current) {
+                        onAddPartToggleRef.current(null);
+                        map.pm.disableDraw();
+                        return;
+                    }
+                    const availability = addPartAvailabilityRef.current;
+                    if (availability) {
+                        onAddPartToggleRef.current(availability);
+                        map.pm.enableDraw(availability.kind === 'line' ? 'Line' : 'Polygon');
+                    }
+                });
+                return container;
+            }
+        });
+        const addPartControlInstance = new addPartControl({ position: 'topleft' });
+        map.addControl(addPartControlInstance);
+
         return () => {
             map.off('pm:globaleditmodetoggled', updateGeometryMode);
             map.off('pm:globaldragmodetoggled', updateGeometryMode);
+            map.off('pm:drawstart', handleDrawStart);
+            map.removeControl(addPartControlInstance);
             if (map.pm.globalEditModeEnabled()) {
                 map.pm.disableGlobalEditMode();
             }
@@ -116,9 +173,15 @@ export function EditorMap({ editable, features, filePath, onChange, onGeometryMo
 
                 const serialized = keyedLayer.toGeoJSON(false);
                 const parts = serialized.type === 'FeatureCollection' ? serialized.features : [serialized];
-                const geometry = combineGeometry(original.geometry.type, parts);
+                const geometry = original.geometry ? combineGeometry(original.geometry.type, parts) : null;
                 if (geometry) {
                     next[Number(key)] = { ...original, geometry } as EditorFeature;
+                }
+            });
+
+            featuresRef.current.forEach((original, index) => {
+                if (next[index] === undefined && original.geometry === null) {
+                    next[index] = original;
                 }
             });
 
@@ -133,8 +196,23 @@ export function EditorMap({ editable, features, filePath, onChange, onGeometryMo
             if (serialized.type !== 'Feature') {
                 return;
             }
+            const target = addPartTargetRef.current;
+            if (target) {
+                const geometry = serialized.geometry;
+                const result = target.kind === 'line' && geometry?.type === 'LineString'
+                    ? appendLinePart(featuresRef.current, target.index, geometry.coordinates)
+                    : target.kind === 'polygon' && geometry?.type === 'Polygon'
+                        ? appendPolygonPart(featuresRef.current, target.index, geometry.coordinates)
+                        : null;
+                map.removeLayer(createdLayer);
+                if (result) {
+                    onChangeRef.current(result.features);
+                    onSelectRef.current(result.selectedIndex);
+                }
+                return;
+            }
             const feature = serialized as EditorFeature;
-            feature.properties = feature.geometry.type === 'Point' ? { name: '', category: 'spot' } : { name: '' };
+            feature.properties = feature.geometry?.type === 'Point' ? { name: '', category: 'spot' } : { name: '' };
             const currentFeatures = featuresRef.current;
             const index = currentFeatures.length;
             geoJsonLayer.addLayer(createdLayer);
@@ -187,11 +265,14 @@ export function EditorMap({ editable, features, filePath, onChange, onGeometryMo
             }
         });
 
-        let rebuildLayers = layersByKey.size !== features.length;
+        let rebuildLayers = layersByKey.size !== features.filter((feature) => feature.geometry !== null).length;
         if (!rebuildLayers) {
             rebuildLayers = features.some((feature, index) => {
+                if (!feature.geometry) {
+                    return false;
+                }
                 const layer = layersByKey.get(String(index));
-                if (!layer || layer.feature?.geometry.type !== feature.geometry.type) {
+                if (!layer || layer.feature?.geometry?.type !== feature.geometry.type) {
                     return true;
                 }
                 const serialized = layer.toGeoJSON(false);
@@ -223,11 +304,44 @@ export function EditorMap({ editable, features, filePath, onChange, onGeometryMo
                 return;
             }
             keyedLayer.feature = { ...feature, properties: { ...feature.properties, __editorKey: key } };
+            if (keyedLayer instanceof L.CircleMarker) {
+                keyedLayer.setRadius(Number(key) === selectedFeature ? 10 : 7);
+            }
             if (keyedLayer instanceof L.Path) {
-                keyedLayer.setStyle(getFeatureStyle(feature.properties));
+                keyedLayer.setStyle(getLayerStyle(feature, Number(key) === selectedFeature));
             }
         });
-    }, [editable, features, filePath, map]);
+    }, [editable, features, filePath, map, selectedFeature]);
+
+    useEffect(() => {
+        if (!editable || selectedFeature >= 0) {
+            return;
+        }
+        const restoreSelection = () => onSelectRef.current(drawStartSelectionRef.current);
+        map.on('pm:drawend', restoreSelection);
+        return () => {
+            map.off('pm:drawend', restoreSelection);
+        };
+    }, [editable, map, selectedFeature]);
+
+    useEffect(() => {
+        if (!editable) {
+            return;
+        }
+        const button = map.getContainer().querySelector<HTMLElement>('.editor-add-part-button');
+        if (!button) {
+            return;
+        }
+        const armed = addPartTarget !== null;
+        button.classList.toggle('is-active', armed);
+        button.classList.toggle('is-disabled', !addPartAvailability && !armed);
+        button.setAttribute('aria-pressed', armed ? 'true' : 'false');
+        button.title = armed
+            ? `Stop adding ${addPartTarget.kind === 'line' ? 'segments' : 'areas'} to the selected feature`
+            : addPartAvailability
+                ? `Add a ${addPartAvailability.kind === 'line' ? 'segment' : 'area'} to the selected feature`
+                : 'Select a line or polygon feature to add parts';
+    }, [addPartAvailability, addPartTarget, editable, map, selectedFeature]);
 
     return (
         <>
@@ -292,6 +406,22 @@ function getFeatureStyle(properties?: FeatureProps): L.PathOptions {
     };
 }
 
+function getLayerStyle(feature: EditorFeature, selected: boolean): L.PathOptions {
+    const base = getFeatureStyle(feature.properties);
+    if (!selected) {
+        return base;
+    }
+    if (feature.geometry?.type === 'Point') {
+        return { ...base, weight: 3, opacity: 1 };
+    }
+    return {
+        ...base,
+        weight: (base.weight ?? 3) + 2,
+        opacity: 1,
+        fillOpacity: Math.min(1, (base.fillOpacity ?? 0.22) + 0.25)
+    };
+}
+
 function combineGeometry(type: Geometry['type'], parts: Feature<Geometry>[]): Geometry | null {
     const geometries = parts.map((feature) => feature.geometry).filter((geometry): geometry is Geometry => geometry !== null);
 
@@ -306,7 +436,7 @@ function combineGeometry(type: Geometry['type'], parts: Feature<Geometry>[]): Ge
     return geometries[0] ?? null;
 }
 
-function createFeatureCollection(features: EditorFeature[]): FeatureCollection<Geometry, FeatureProps & { __editorKey: string }> {
+function createFeatureCollection(features: EditorFeature[]): FeatureCollection<Geometry | null, FeatureProps & { __editorKey: string }> {
     return {
         type: 'FeatureCollection',
         features: features.map((feature, index) => ({

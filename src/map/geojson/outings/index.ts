@@ -1,7 +1,7 @@
 import type { FeatureCollection, Geometry } from 'geojson';
 import type { FeatureProps } from '../types';
 
-type GeoCollection = FeatureCollection<Geometry, FeatureProps>;
+type GeoCollection = FeatureCollection<Geometry | null, FeatureProps>;
 
 const geojsonModules = import.meta.glob<GeoCollection>('../../../assets/geojson/outings/*.json', {
 	eager: true,

@@ -15,17 +15,21 @@ const cache = new WeakMap<Geometry, Promise<FeatureMeasurements | null>>();
  * Measures a feature on a spherical Earth. Deferred to a macrotask and cached
  * per geometry so callers can show a placeholder and never block the UI.
  */
-export function getFeatureMeasurements(feature: Feature<Geometry>): Promise<FeatureMeasurements | null> {
-    const cached = cache.get(feature.geometry);
+export function getFeatureMeasurements(feature: Feature<Geometry | null>): Promise<FeatureMeasurements | null> {
+    const geometry = feature.geometry;
+    if (!geometry) {
+        return Promise.resolve(null);
+    }
+    const cached = cache.get(geometry);
     if (cached) {
         return cached;
     }
 
     const promise = (async () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
-        return measureGeometry(feature.geometry);
+        return measureGeometry(geometry);
     })();
-    cache.set(feature.geometry, promise);
+    cache.set(geometry, promise);
     return promise;
 }
 

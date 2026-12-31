@@ -30,12 +30,12 @@ export type AstronomyLocation = {
 
 export type LocationCollectionSource = {
     tab: LocationTabName;
-    geojson: FeatureCollection<Geometry, FeatureProps>[];
+    geojson: FeatureCollection<Geometry | null, FeatureProps>[];
 }
 
 export type FeatureGroup = {
-    heading: Feature<Geometry, FeatureProps> | null;
-    items: Array<{ feature: Feature<Geometry, FeatureProps>; featureIndex: number }>;
+    heading: Feature<Geometry | null, FeatureProps> | null;
+    items: Array<{ feature: Feature<Geometry | null, FeatureProps>; featureIndex: number }>;
 }
 
 export type FeatureDetailsProps = {

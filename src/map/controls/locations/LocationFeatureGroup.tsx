@@ -41,12 +41,12 @@ export const LocationFeatureGroup = memo(function LocationFeatureGroup({
     const userLocation = useUserLocation();
     const heading = group.heading;
     const headingName = heading?.properties.name;
-    const headingCoordinates = heading?.geometry.type === 'Point' ? heading.geometry.coordinates : null;
+    const headingCoordinates = heading?.geometry?.type === 'Point' ? heading.geometry.coordinates : null;
     const headingDistanceText = userLocation && headingCoordinates
         ? `${formatKilometerDistance(getKilometerDistance(userLocation.latitude, userLocation.longitude, headingCoordinates[1], headingCoordinates[0]))} from you`
         : null;
     const itemsId = `location-group-items-${groupKey}`;
-    const isSinglePointGroup = heading?.geometry.type === 'Point' && group.items.length === 0;
+    const isSinglePointGroup = heading?.geometry?.type === 'Point' && group.items.length === 0;
 
     return (
         <div className={styles.group}>
@@ -103,7 +103,7 @@ export const LocationFeatureGroup = memo(function LocationFeatureGroup({
                                     <Bird className={styles.cardNavIcon} aria-hidden='true' />
                                 </button>
                             )}
-                            {!isSinglePointGroup && heading.geometry.type === 'Point' && (
+                            {!isSinglePointGroup && heading.geometry?.type === 'Point' && (
                                 <LocationAstronomySummary
                                     location={{
                                         name: headingName,

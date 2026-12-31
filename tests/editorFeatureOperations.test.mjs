@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { removeEditorFeature, reorderEditorFeature, updateFeatureProperties } from '../src/edit/editorFeatureOperations.ts';
+import { appendLinePart, appendPolygonPart, countGeometryParts, removeEditorFeature, reorderEditorFeature, updateFeatureProperties } from '../src/edit/editorFeatureOperations.ts';
 
 const point = (name, category) => ({
     type: 'Feature',
@@ -60,6 +60,81 @@ test('reordering cannot move the title away from the first feature', () => {
     assert.equal(reorderEditorFeature(features, 0, 1), null);
     assert.equal(reorderEditorFeature(features, 1, -1), null);
     assert.ok(reorderEditorFeature(features, 2, -1));
+});
+
+test('editing properties keeps a geometry-less route title first', () => {
+    const title = { type: 'Feature', properties: { name: 'Route title', category: 'title' }, geometry: null };
+    const route = { ...line, properties: { ...line.properties, name: 'Route' } };
+    const result = updateFeatureProperties([title, route], 1, { ...route.properties, description: 'Updated' });
+
+    assert.ok(result);
+    assert.equal(result.features[0], title);
+    assert.equal(result.features[1].properties.description, 'Updated');
+});
+
+test('promoting a point is rejected while a geometry-less title exists', () => {
+    const title = { type: 'Feature', properties: { name: 'Route title', category: 'title' }, geometry: null };
+    const selected = point('Spot', 'spot');
+    const result = updateFeatureProperties([title, line, selected], 2, { ...selected.properties, category: 'title' });
+
+    assert.equal(result, null);
+});
+
+test('deleting a geometry-less title is rejected when no point can replace it', () => {
+    const title = { type: 'Feature', properties: { name: 'Route title', category: 'title' }, geometry: null };
+    assert.equal(removeEditorFeature([title, line], 0, 1), null);
+});
+
+test('appending a line part promotes a LineString and keeps properties', () => {
+    const result = appendLinePart([line], 0, [[26.6, -33.7], [26.7, -33.8]]);
+
+    assert.ok(result);
+    assert.equal(result.features[0].geometry.type, 'MultiLineString');
+    assert.equal(result.features[0].geometry.coordinates.length, 2);
+    assert.deepEqual(result.features[0].geometry.coordinates[0], line.geometry.coordinates);
+    assert.equal(result.features[0].properties, line.properties);
+    assert.equal(result.selectedIndex, 0);
+});
+
+test('appending a line part to a MultiLineString adds another part', () => {
+    const first = appendLinePart([line], 0, [[26.6, -33.7], [26.7, -33.8]]);
+    assert.ok(first);
+    const result = appendLinePart(first.features, 0, [[26.7, -33.8], [26.8, -33.9]]);
+
+    assert.ok(result);
+    assert.equal(result.features[0].geometry.type, 'MultiLineString');
+    assert.equal(result.features[0].geometry.coordinates.length, 3);
+});
+
+test('appending a line part rejects wrong geometry types and bad indices', () => {
+    assert.equal(appendLinePart([point('Spot', 'spot')], 0, [[26.6, -33.7], [26.7, -33.8]]), null);
+    assert.equal(appendLinePart([line], 1, [[26.6, -33.7], [26.7, -33.8]]), null);
+    assert.equal(appendLinePart([line], 0, [[26.6, -33.7]]), null);
+});
+
+test('appending a polygon part promotes a Polygon and keeps properties', () => {
+    const polygon = {
+        type: 'Feature',
+        properties: { name: 'Patch' },
+        geometry: { type: 'Polygon', coordinates: [[[26.5, -33.6], [26.6, -33.6], [26.6, -33.7], [26.5, -33.6]]] }
+    };
+    const result = appendPolygonPart([polygon], 0, [[[26.7, -33.8], [26.8, -33.8], [26.8, -33.9], [26.7, -33.8]]]);
+
+    assert.ok(result);
+    assert.equal(result.features[0].geometry.type, 'MultiPolygon');
+    assert.equal(result.features[0].geometry.coordinates.length, 2);
+    assert.equal(result.features[0].properties, polygon.properties);
+});
+
+test('appending a polygon part rejects lines and unclosed rings', () => {
+    assert.equal(appendPolygonPart([line], 0, [[[26.7, -33.8], [26.8, -33.8], [26.8, -33.9], [26.7, -33.8]]]), null);
+    assert.equal(appendPolygonPart([{ ...line, geometry: { type: 'Polygon', coordinates: [[[26.5, -33.6], [26.6, -33.6], [26.6, -33.7], [26.5, -33.6]]] } }], 0, [[[26.7, -33.8], [26.8, -33.8]]]), null);
+});
+
+test('countGeometryParts counts multi parts', () => {
+    assert.equal(countGeometryParts(line.geometry), 1);
+    assert.equal(countGeometryParts({ type: 'MultiLineString', coordinates: [[[1, 1], [2, 2]], [[3, 3], [4, 4]]] }), 2);
+    assert.equal(countGeometryParts(null), 0);
 });
 
 test('deleting the title promotes a point and preserves selection', () => {

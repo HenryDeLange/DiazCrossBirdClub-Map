@@ -11,6 +11,10 @@ export function onEachFeatureShowPopup(
     allowPointPopup = false,
     onTitleClick?: (searchText: string) => void
 ) {
+    if (!feature.geometry) {
+        return;
+    }
+
     if (feature.geometry.type === 'Point' && feature.properties.category !== 'spot' && !allowPointPopup) {
         return;
     }
