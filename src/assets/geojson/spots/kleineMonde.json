@@ -87,7 +87,7 @@
       "type": "Feature",
       "properties": {
         "name": "Kleinemonde - Access Road",
-        "description": "From Port Alfred, follow the R72 and then turn left into Kleine Monde. (Press the button at the boom to open it.)",
+        "description": "From Port Alfred, follow the R72 and then turn left into Kleinemonde. (Press the button at the boom to open it.)",
         "road": "access"
       },
       "geometry": {
@@ -135,7 +135,7 @@
       "type": "Feature",
       "properties": {
         "name": "Kleinemonde - Birding Spot (East)",
-        "description": "A good view over the East Kleinemonde River",
+        "description": "A good view over the East Kleinemonde River.",
         "category": "spot"
       },
       "geometry": {

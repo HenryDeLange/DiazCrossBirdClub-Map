@@ -262,7 +262,7 @@
       "type": "Feature",
       "properties": {
         "name": "Cape Padrone - Walking Trail",
-        "description": "There is a parking spot and pedestrian gate, then the trail continues through the dunes util you reach the coastline.",
+        "description": "There is a parking spot and pedestrian gate, then the trail continues through the dunes until you reach the coastline.",
         "road": "birding"
       },
       "geometry": {

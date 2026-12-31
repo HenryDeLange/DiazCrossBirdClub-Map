@@ -234,7 +234,7 @@
       "type": "Feature",
       "properties": {
         "name": "Assegaai Trails - Bottom's Up Trail",
-        "description": "From the conference center follow the dirt road all the way down to the bottom of the cliff. There is a overnight hut there to picnic at.",
+        "description": "From the conference center follow the dirt road all the way down to the bottom of the cliff. There is an overnight hut there to picnic at.",
         "road": "birding"
       },
       "geometry": {
@@ -648,7 +648,7 @@
       "type": "Feature",
       "properties": {
         "name": "Assegaai Trails - Gazebo",
-        "description": "There is a short path near the conference center that leads to an gazebo.",
+        "description": "There is a short path near the conference center that leads to a gazebo.",
         "road": "birding"
       },
       "geometry": {

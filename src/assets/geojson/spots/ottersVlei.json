@@ -200,7 +200,7 @@
       "type": "Feature",
       "properties": {
         "name": "Otters' Vlei - Access Road - Main",
-        "description": "From the R72 from Kenton's side, lookout for the unmarked turnoff after the Alexandria Street turnoff. There is a wire fence on the dirt road than can be easily opened to gain access.",
+        "description": "From the R72 from Kenton's side, look out for the unmarked turnoff after the Alexandria Street turnoff. There is a wire fence on the dirt road that can be easily opened to gain access.",
         "road": "access"
       },
       "geometry": {
@@ -266,7 +266,7 @@
       "type": "Feature",
       "properties": {
         "name": "Otters' Vlei - Horse Trail",
-        "description": "Heavily eroded dirt rode leading from the sea to the pans.",
+        "description": "Heavily eroded dirt road leading from the sea to the pans.",
         "road": "birding"
       },
       "geometry": {
